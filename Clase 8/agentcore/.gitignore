@@ -1,0 +1,7 @@
+node_modules/
+cdk.out/
+outputs*.json
+.env
+.env.*
+*.log
+__pycache__/

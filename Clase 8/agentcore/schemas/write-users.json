@@ -1,0 +1,36 @@
+[
+  {
+    "name": "write_users",
+    "description": "Crea (action create) o elimina (action delete) un usuario ficticio en DynamoDB. Crear requiere nombre y email @example.com, no sobrescribe duplicados. Eliminar requiere petición explícita del usuario.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "alumnoId": {
+          "type": "string",
+          "description": "Identificador del alumno, 1-64 letras, números, _ o -. Obligatorio; preguntar si falta."
+        },
+        "usuarioId": {
+          "type": "string",
+          "description": "Identificador del usuario de ejemplo, 1-64 letras, números, _ o -."
+        },
+        "action": {
+          "type": "string",
+          "description": "create o delete. No existe operación de actualizar."
+        },
+        "nombre": {
+          "type": "string",
+          "description": "Nombre ficticio de 1-100 caracteres, requerido para create."
+        },
+        "email": {
+          "type": "string",
+          "description": "Correo ficticio terminado en @example.com, requerido para create."
+        }
+      },
+      "required": [
+        "alumnoId",
+        "usuarioId",
+        "action"
+      ]
+    }
+  }
+]

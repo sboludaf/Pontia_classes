@@ -1,0 +1,31 @@
+[
+  {
+    "name": "read_users",
+    "description": "Consulta un usuario (action get) o lista una página de hasta 20 usuarios (action list) del alumno en DynamoDB. Solo lectura. NOT_FOUND indica que no existe.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "alumnoId": {
+          "type": "string",
+          "description": "Identificador del alumno, 1-64 letras, números, _ o -. Obligatorio; preguntar si falta."
+        },
+        "usuarioId": {
+          "type": "string",
+          "description": "Identificador del usuario de ejemplo, 1-64 letras, números, _ o -."
+        },
+        "action": {
+          "type": "string",
+          "description": "get para consultar usuarioId; list para listar los usuarios del alumno."
+        },
+        "afterUserId": {
+          "type": "string",
+          "description": "Opcional: nextUserId de la página anterior para continuar listando."
+        }
+      },
+      "required": [
+        "alumnoId",
+        "action"
+      ]
+    }
+  }
+]
