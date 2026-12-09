@@ -8,17 +8,10 @@
 4. En el formulario:
    - **Bucket name:** `NOMBREALUMNO-notas-app` (reemplaza `NOMBREALUMNO` con tu nombre o apellido)
    - **AWS Region:** `eu-west-1` (Europa - Irlanda)
-5. En **Block Public Access settings**:
-   - **Desactiva** todas las opciones (necesitamos acceso público):
-     - ☐ Block all public access
-     - ☐ Block public access to buckets and objects granted through new access control lists (ACLs)
-     - ☐ Block public access to buckets and objects granted through any access control lists (ACLs)
-     - ☐ Block public access to buckets and objects granted through new public bucket or access point policies
-     - ☐ Block public and cross-account access to buckets and objects through any public bucket or access point policies
-6. Marca la casilla de confirmación: "I acknowledge that the current settings might result in this bucket and the objects within becoming public."
-7. Haz clic en **Create bucket**.
+5. Mantén **Object Ownership → Bucket owner enforced** (ACL deshabilitadas).
+6. Mantén activo el bloqueo público al crear el bucket. Si la cuenta de aula autoriza el alojamiento público, en el Paso 3 cambiarás solo lo imprescindible en este bucket dedicado. No cambies el bloqueo de la cuenta.
 
-> **👉 Resultado:** El bucket S3 ha sido creado con acceso público habilitado.
+> Si el bloqueo de la cuenta u organización no permite políticas públicas, **no lo desactives**. Puedes subir los tres archivos a un bucket privado y hacer la demo funcional desde un servidor local (ver Paso 6).
 
 ---
 
@@ -42,7 +35,7 @@
 ## Paso 3 – Añadir Policy que publique objetos
 
 1. En el dashboard de S3, selecciona tu bucket.
-2. Ve a la pestaña **Permissions**.
+2. Ve a **Permissions → Block public access**. Solo si la cuenta de práctica lo autoriza, desactiva en este bucket las dos opciones que bloquean políticas públicas; deja activas las dos que bloquean ACL públicas. Si la cuenta bloquea las políticas públicas, omite este paso y usa el servidor local.
 3. Desplázate hasta **Bucket policy**.
 4. Haz clic en **Edit**.
 5. Reemplaza el contenido con la siguiente política (reemplaza `NOMBREALUMNO-notas-app` con el nombre de tu bucket):
@@ -56,7 +49,11 @@
       "Effect": "Allow",
       "Principal": "*",
       "Action": "s3:GetObject",
-      "Resource": "arn:aws:s3:::NOMBREALUMNO-notas-app/*"
+      "Resource": [
+        "arn:aws:s3:::NOMBREALUMNO-notas-app/index.html",
+        "arn:aws:s3:::NOMBREALUMNO-notas-app/styles.css",
+        "arn:aws:s3:::NOMBREALUMNO-notas-app/app.js"
+      ]
     }
   ]
 }
@@ -64,19 +61,19 @@
 
 6. Haz clic en **Save**.
 
-> **👉 Resultado:** Todos los objetos del bucket son ahora públicamente legibles.
+> **👉 Resultado:** Solo esos tres archivos quedan públicamente legibles si la política efectiva lo permite. No subas datos de alumnos, credenciales ni otros ficheros.
 
 ---
 
 ## Paso 4 – Modificar URLs de Lambdas en app.js
 
 1. Abre el archivo `app.js` en tu editor de código.
-2. Localiza las líneas 9-10:
+2. Localiza el bloque `CONFIG`:
 
 ```javascript
 const CONFIG = {
-    LAMBDA_WRITE_URL: 'https://2icc3yp7h5ubkzydx46apbumw40npxbi.lambda-url.eu-west-1.on.aws/',
-    LAMBDA_READ_URL: 'https://h4s7xgl477lmqu6ko6nyqdx7yi0fywdf.lambda-url.eu-west-1.on.aws/'
+    LAMBDA_WRITE_URL: 'https://TU-FUNCTION-URL-WRITER/',
+    LAMBDA_READ_URL: 'https://TU-FUNCTION-URL-READER/'
 };
 ```
 
@@ -117,16 +114,15 @@ const CONFIG = {
 2. Ejecuta:
 
 ```bash
-# Subir todos los archivos (excepto README.md)
-aws s3 sync . s3://NOMBREALUMNO-notas-app \
-  --exclude "README.md" \
-  --exclude ".git/*" \
-  --acl public-read
+# Ejecutar dentro de Clase 4/Laboratorio 2; no enviar ninguna ACL.
+aws s3 cp index.html s3://NOMBREALUMNO-notas-app/index.html
+aws s3 cp styles.css s3://NOMBREALUMNO-notas-app/styles.css
+aws s3 cp app.js s3://NOMBREALUMNO-notas-app/app.js
 ```
 
 Reemplaza `NOMBREALUMNO-notas-app` con el nombre de tu bucket.
 
-> **✅ Resultado esperado:** Los archivos se sincronizan con S3.
+> **✅ Resultado esperado:** Se suben solo los tres archivos indicados. La lectura pública depende de la política del Paso 3, no de la subida.
 
 ---
 
@@ -140,19 +136,24 @@ Reemplaza `NOMBREALUMNO-notas-app` con el nombre de tu bucket.
 
 3. Deberías ver la interfaz de la aplicación de gestión de notas.
 
+### Alternativa privada: ejecutar el frontend local
+
+Desde la carpeta del frontend, ejecuta `python3 -m http.server 8000 --bind 127.0.0.1` y abre `http://127.0.0.1:8000`. La app sigue usando tus Function URLs; añade ese origen a CORS si eliges esta alternativa. Para el sitio S3, usa el origen exacto del website endpoint (`http://…`, sin ruta ni barra final). Autoriza `POST` en Writer, `GET` en Reader y `Content-Type` como encabezado permitido. No selecciones `*` por comodidad.
+
 ### Pruebas funcionales
 
 #### 6.1 – Registrar una nota
 
 1. Completa el formulario:
-   - **Nombre:** Tu nombre
-   - **Nota:** Una nota de prueba
-2. Haz clic en **Enviar**.
+   - **Nombre:** Un nombre ficticio
+   - **Calificación:** 8.5; repite con una nota distinta de calificación 0
+   - **Nota:** Una observación de prueba
+2. Haz clic en **Registrar Nota**.
 3. Abre la consola del navegador (F12) para ver los logs detallados.
 
 > **✅ Resultado esperado:** 
 > - La nota se registra en DynamoDB
-> - Ves un mensaje de éxito
+> - Ves un mensaje de éxito y el ID. Si la lista no se recarga, usa **Actualizar**, sin registrar de nuevo.
 > - Los logs muestran el flujo completo
 
 #### 6.2 – Visualizar notas
@@ -210,8 +211,8 @@ Access to fetch at 'https://...' from origin 'http://...' has been blocked by CO
 2. Selecciona tu Lambda
 3. Ve a **Configuration** → **Function URL** → **Edit**
 4. Verifica que CORS esté habilitado con:
-   - **Allowed origins:** `*`
-   - **Allowed methods:** `*`
+   - **Allowed origins:** el origen exacto del sitio S3 o de tu servidor local.
+   - **Allowed methods:** `POST` en Writer y `GET` en Reader.
    - **Allowed headers:** `Content-Type`
 
 ### Notas no se cargan
@@ -226,7 +227,7 @@ Access to fetch at 'https://...' from origin 'http://...' has been blocked by CO
 
 ### No se puede subir a S3
 
-**Síntoma:** Error al ejecutar `aws s3 sync`.
+**Síntoma:** Error al ejecutar `aws s3 cp`. Si ves `AccessControlListNotSupported`, retira el parámetro `--acl` y conserva `Bucket owner enforced`.
 
 **Solución:**
 1. Verifica tus credenciales AWS: `aws configure`
@@ -236,13 +237,19 @@ Access to fetch at 'https://...' from origin 'http://...' has been blocked by CO
 
 ---
 
+## Antes de cerrar
+
+Con datos ficticios, verifica registro y lectura. Para comprobar un registro, busca por el ID devuelto, no por la posición en una página de `Scan`. Si las pruebas terminan, retira solo los recursos de tu práctica después de verificar cuenta y nombres: los tres objetos y su bucket si es exclusivo, y los recursos de Lambda/DynamoDB descritos en el Lab 1. No vacíes un bucket compartido.
+
+[AWS: S3 Object Ownership y ACL](https://docs.aws.amazon.com/AmazonS3/latest/userguide/about-object-ownership.html) · [AWS: sitio web estático](https://docs.aws.amazon.com/AmazonS3/latest/userguide/HostingWebsiteOnS3Setup.html)
+
 ## Resultado esperado
 
 Al finalizar este laboratorio, cada alumno debe haber:
 
-- ✅ Creado un bucket S3 con acceso público habilitado.
-- ✅ Configurado Static Web Hosting en el bucket.
-- ✅ Añadido una política de bucket que permite lectura pública.
+- ✅ Creado un bucket dedicado en S3 y mantenido el bloqueo de la cuenta.
+- ✅ Usado Static Website Hosting si está autorizado, o el frontend local.
+- ✅ Limitado la lectura pública a los tres archivos cuando se usa Static Website Hosting.
 - ✅ Modificado las URLs de las Lambdas en `app.js`.
 - ✅ Subido los archivos de la aplicación a S3.
 - ✅ Accedido a la aplicación desde el navegador.

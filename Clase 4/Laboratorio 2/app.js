@@ -6,8 +6,8 @@ console.log('📚 SISTEMA DE GESTIÓN DE NOTAS - INICIANDO');
 console.log('📚 ============================================');
 
 const CONFIG = {
-    LAMBDA_WRITE_URL: 'https://2icc3yp7h5ubkzydx46apbumw40npxbi.lambda-url.eu-west-1.on.aws/',
-    LAMBDA_READ_URL: 'https://h4s7xgl477lmqu6ko6nyqdx7yi0fywdf.lambda-url.eu-west-1.on.aws/'
+    LAMBDA_WRITE_URL: 'https://TU-FUNCTION-URL-WRITER/',
+    LAMBDA_READ_URL: 'https://TU-FUNCTION-URL-READER/'
 };
 
 console.log('⚙️ Configuración cargada:');
@@ -43,6 +43,7 @@ console.log('');
 /**
  * Muestra un mensaje en la interfaz
  */
+let messageTimer;
 function showMessage(text, type = 'success') {
     console.log(`💬 Mostrando mensaje en UI: [${type.toUpperCase()}] ${text}`);
     
@@ -53,7 +54,8 @@ function showMessage(text, type = 'success') {
     console.log('   ✓ Mensaje visible en la interfaz');
     
     // Ocultar después de 5 segundos
-    setTimeout(() => {
+    clearTimeout(messageTimer);
+    messageTimer = setTimeout(() => {
         console.log('   ⏰ Ocultando mensaje (timeout 5s alcanzado)');
         messageDiv.classList.add('hidden');
     }, 5000);
@@ -77,7 +79,7 @@ function updateWriteLambdaStatus(status = 'ready', text = 'Listo') {
     }
     
     // Re-renderizar iconos
-    lucide.createIcons();
+    globalThis.lucide?.createIcons?.();
 }
 
 /**
@@ -133,6 +135,14 @@ function getColorForName(name) {
 // FUNCIÓN: REGISTRAR NOTA (Lambda Write)
 // ========================================
 
+function functionUrl(value) {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.hostname.startsWith('tu-function-url-')) {
+        throw new Error('Configura primero tus Function URLs en app.js.');
+    }
+    return url;
+}
+
 async function registrarNota(nombre, calificacion, nota) {
     console.log('');
     console.log('📝 ============================================');
@@ -141,7 +151,7 @@ async function registrarNota(nombre, calificacion, nota) {
     
     const payload = {
         name: nombre,
-        grade: parseFloat(calificacion),
+        grade: calificacion,
         note: nota
     };
     
@@ -162,7 +172,7 @@ async function registrarNota(nombre, calificacion, nota) {
         const startTime = performance.now();
         console.log('⏱️  Timestamp inicio:', new Date().toISOString());
         
-        const response = await fetch(CONFIG.LAMBDA_WRITE_URL, {
+        const response = await fetch(functionUrl(CONFIG.LAMBDA_WRITE_URL), {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -222,8 +232,8 @@ async function cargarNotas(limit = 20) {
     console.log('📖 INICIANDO CARGA DE NOTAS');
     console.log('📖 ============================================');
     
-    // Construir URL con query parameter
-    const url = `${CONFIG.LAMBDA_READ_URL}?limit=${limit}`;
+    const url = functionUrl(CONFIG.LAMBDA_READ_URL);
+    url.searchParams.set('limit', String(limit));
     
     console.log('📦 Preparando petición GET para Lambda Read:');
     console.log('   Límite de registros:', limit);
@@ -239,12 +249,7 @@ async function cargarNotas(limit = 20) {
         const startTime = performance.now();
         console.log('⏱️  Timestamp inicio:', new Date().toISOString());
         
-        const response = await fetch(url, {
-            method: 'GET',
-            headers: {
-                'Content-Type': 'application/json',
-            }
-        });
+        const response = await fetch(url);
         
         const endTime = performance.now();
         const duration = (endTime - startTime).toFixed(2);
@@ -345,42 +350,48 @@ function renderNotas(items) {
         const fecha = formatDate(item.created_at);
         
         // Determinar color de calificación
-        const grade = item.grade || 0;
-        let gradeClass = 'grade-fail';
+        const grade = typeof item.grade === 'number' && Number.isFinite(item.grade) ? item.grade : null;
+        let gradeClass = grade === null ? '' : 'grade-fail';
         if (grade >= 9) gradeClass = 'grade-excellent';
         else if (grade >= 7) gradeClass = 'grade-good';
         else if (grade >= 5) gradeClass = 'grade-pass';
         
         notaElement.innerHTML = `
             <div class="nota-header">
-                <div class="nota-avatar" style="background: ${color}">
-                    ${initials}
-                </div>
+                <div class="nota-avatar"></div>
                 <div class="nota-info">
-                    <h3>${item.name}</h3>
-                    <div class="nota-id">ID: ${item.id.substring(0, 8)}...</div>
+                    <h3></h3>
+                    <div class="nota-id"></div>
                 </div>
                 <div class="nota-grade ${gradeClass}">
                     <i data-lucide="award"></i>
-                    <span>${grade.toFixed(1)}</span>
+                    <span></span>
                 </div>
             </div>
             <div class="nota-content">
-                <p class="nota-text">${item.note}</p>
+                <p class="nota-text"></p>
             </div>
             <div class="nota-footer">
                 <i data-lucide="clock"></i>
-                <span>${fecha}</span>
+                <span></span>
             </div>
         `;
         
+        const avatar = notaElement.querySelector('.nota-avatar');
+        avatar.style.background = color;
+        avatar.textContent = initials;
+        notaElement.querySelector('h3').textContent = item.name;
+        notaElement.querySelector('.nota-id').textContent = `ID: ${item.id.substring(0, 8)}…`;
+        notaElement.querySelector('.nota-grade span').textContent = grade === null ? 'Sin calificar' : grade.toFixed(1);
+        notaElement.querySelector('.nota-text').textContent = item.note;
+        notaElement.querySelector('.nota-footer span').textContent = fecha;
         notasList.appendChild(notaElement);
         console.log(`       ✓ Nota añadida al DOM`);
     });
     
     console.log('');
     console.log('🎨 Re-renderizando iconos de Lucide...');
-    lucide.createIcons();
+    globalThis.lucide?.createIcons?.();
     console.log('   ✓ Iconos actualizados');
     console.log('');
     console.log('🎉 ¡RENDERIZADO COMPLETADO!');
@@ -417,8 +428,8 @@ form.addEventListener('submit', async (e) => {
         return;
     }
     
-    const calificacionNum = parseFloat(calificacion);
-    if (isNaN(calificacionNum) || calificacionNum < 0 || calificacionNum > 10) {
+    const calificacionNum = Number(calificacion);
+    if (!Number.isFinite(calificacionNum) || calificacionNum < 0 || calificacionNum > 10) {
         console.warn('⚠️  Validación fallida: calificación inválida');
         showMessage('La calificación debe ser un número entre 0 y 10', 'error');
         return;
@@ -431,38 +442,37 @@ form.addEventListener('submit', async (e) => {
     console.log('🔒 Deshabilitando formulario durante el envío...');
     submitBtn.disabled = true;
     submitBtn.innerHTML = '<i data-lucide="loader"></i><span>Registrando...</span>';
-    lucide.createIcons();
+    globalThis.lucide?.createIcons?.();
     updateWriteLambdaStatus('loading', 'Enviando...');
     
     try {
-        // Registrar nota
-        const result = await registrarNota(nombre, calificacion, nota);
-        
-        console.log('🎊 Registro completado, actualizando UI...');
-        
-        // Mostrar mensaje de éxito
-        showMessage(`✅ Nota registrada exitosamente! ID: ${result.id.substring(0, 8)}...`, 'success');
-        
-        // Limpiar formulario
-        console.log('🧹 Limpiando campos del formulario...');
+        let result;
+        try {
+            result = await registrarNota(nombre, calificacionNum, nota);
+        } catch (error) {
+            console.error('Error al registrar', error);
+            showMessage('No se pudo confirmar el registro. Revisa la consola antes de reenviar.', 'error');
+            return;
+        }
+
+        const stored = `Nota guardada · ID: ${result.id}`;
         form.reset();
         nombreInput.focus();
-        
-        // Recargar lista de notas
-        console.log('🔄 Recargando lista de notas automáticamente...');
-        const limit = parseInt(limitSelect.value);
-        const data = await cargarNotas(limit);
-        renderNotas(data.items);
-        
-    } catch (error) {
-        console.error('💥 Error capturado en el manejador del formulario');
-        showMessage('❌ Error al registrar la nota. Ver consola para detalles.', 'error');
+
+        try {
+            const data = await cargarNotas(Number(limitSelect.value));
+            renderNotas(data.items);
+            showMessage(stored);
+        } catch (error) {
+            console.error('Nota guardada; falló la actualización de la lista', error);
+            showMessage(`${stored}. No se pudo recargar la lista. Pulsa Actualizar.`, 'success');
+        }
     } finally {
         // Rehabilitar formulario
         console.log('🔓 Rehabilitando formulario...');
         submitBtn.disabled = false;
         submitBtn.innerHTML = '<i data-lucide="send"></i><span>Registrar Nota</span>';
-        lucide.createIcons();
+        globalThis.lucide?.createIcons?.();
         updateWriteLambdaStatus('ready', 'Listo');
         console.log('🎯 ============================================');
         console.log('');
@@ -489,7 +499,7 @@ refreshBtn.addEventListener('click', async () => {
     // Deshabilitar botón
     refreshBtn.disabled = true;
     refreshBtn.innerHTML = '<i data-lucide="loader"></i><span>Cargando...</span>';
-    lucide.createIcons();
+    globalThis.lucide?.createIcons?.();
     
     try {
         const data = await cargarNotas(limit);
@@ -504,7 +514,7 @@ refreshBtn.addEventListener('click', async () => {
         loading.classList.add('hidden');
         refreshBtn.disabled = false;
         refreshBtn.innerHTML = '<i data-lucide="refresh-cw"></i><span>Actualizar</span>';
-        lucide.createIcons();
+        globalThis.lucide?.createIcons?.();
         console.log('🔄 ============================================');
         console.log('');
     }
@@ -534,8 +544,15 @@ window.addEventListener('DOMContentLoaded', () => {
     console.log('   Cargando notas iniciales...');
     console.log('');
     
+    try {
+        functionUrl(CONFIG.LAMBDA_WRITE_URL);
+        functionUrl(CONFIG.LAMBDA_READ_URL);
+    } catch (error) {
+        showMessage(error.message, 'error');
+        return;
+    }
     refreshBtn.click();
-    
+
     console.log('');
     console.log('✅ ============================================');
     console.log('✅ APLICACIÓN LISTA PARA USAR');

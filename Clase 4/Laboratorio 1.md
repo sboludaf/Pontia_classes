@@ -80,7 +80,7 @@
    - Haz clic en **Next**.
 4. En **Add permissions**:
    - Busca la política que creaste: `NOMBREALUMNO-DynamoDBPolicy`.
-   - Selecciónala.
+   - Selecciónala y añade `AWSLambdaBasicExecutionRole` para escribir los logs en CloudWatch.
    - Haz clic en **Next**.
 5. En **Name, review, and create**:
    - **Role name:** `NOMBREALUMNO-LambdaRole`
@@ -95,36 +95,84 @@
 ### 5.1 – Crear la función Lambda
 
 1. En la consola de AWS, busca `Lambda` en la barra de búsqueda superior.
-2. Ve al dashboard de Lambda.
-3. Haz clic en **Create function**.
+2. Ve a **Event Functions**.
+3. Haz clic en **Create Event Function**.
 4. En el formulario:
    - **Function name:** `NOMBREALUMNO-Write`
    - **Runtime:** Python 3.12
    - **Execution role:** Selecciona **Use an existing role** → `NOMBREALUMNO-LambdaRole`
-5. Haz clic en **Create function**.
+5. Haz clic en **Create Event Function**.
 
 ### 5.2 – Añadir el código
 
 1. En el editor de código, reemplaza el contenido con:
 
 ```python
-import os, json, uuid, boto3, time
+import base64
+import binascii
+import json
+import os
+import time
+import uuid
+from decimal import Decimal
 
-dynamodb = boto3.resource('dynamodb')
-table = dynamodb.Table(os.environ['TABLE_NAME'])
+import boto3
+
+table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
+
+
+def response(status, data):
+    return {
+        "statusCode": status,
+        "headers": {"Content-Type": "application/json"},
+        "body": json.dumps(data, ensure_ascii=False),
+    }
+
 
 def lambda_handler(event, context):
-    # event esperado: {"name":"Alice","note":"hola"}
-    item_id = event.get("id") or str(uuid.uuid4())
-    now = int(time.time())
-    item = {
-        "id": item_id,
-        "name": event.get("name", "anon"),
-        "note": event.get("note", ""),
-        "created_at": now
-    }
+    # La Function URL envía un evento HTTP v2; la consola puede invocar con JSON directo.
+    http = event.get("requestContext", {}).get("http")
+    if http is not None and http.get("method") != "POST":
+        return response(405, {"error": "Usa POST."})
+
+    try:
+        if http is not None:
+            body = event.get("body")
+            if not isinstance(body, str):
+                raise ValueError("Se necesita un cuerpo JSON.")
+            if event.get("isBase64Encoded"):
+                body = base64.b64decode(body, validate=True).decode("utf-8")
+            payload = json.loads(body, parse_float=Decimal)
+        else:
+            payload = event
+        if not isinstance(payload, dict):
+            raise ValueError("Se esperaba un objeto JSON.")
+        name, note = payload.get("name"), payload.get("note")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100:
+            raise ValueError("El nombre debe tener entre 1 y 100 caracteres.")
+        if not isinstance(note, str) or not 1 <= len(note.strip()) <= 2000:
+            raise ValueError("La observación debe tener entre 1 y 2000 caracteres.")
+        item = {
+            "id": str(uuid.uuid4()),
+            "name": name.strip(),
+            "note": note.strip(),
+            "created_at": int(time.time()),
+        }
+        if "grade" in payload:
+            grade = payload["grade"]
+            if type(grade) not in (int, float, Decimal):
+                raise ValueError("La calificación debe ser un número entre 0 y 10.")
+            grade = Decimal(str(grade))
+            if not grade.is_finite() or not 0 <= grade <= 10:
+                raise ValueError("La calificación debe ser un número entre 0 y 10.")
+            # Máximo dos decimales para mantener la precisión esperada en el laboratorio.
+            grade = grade.quantize(Decimal("0.01"))
+            item["grade"] = grade
+    except (ValueError, binascii.Error) as error:
+        return response(400, {"error": str(error)})
+
     table.put_item(Item=item)
-    return {"status":"ok","id": item_id}
+    return response(201, {"status": "ok", "id": item["id"]})
 ```
 
 2. Haz clic en **Deploy**.
@@ -148,10 +196,10 @@ def lambda_handler(event, context):
    - **Auth type:** `NONE` (sin autenticación, para laboratorio)
    - **Cors:** Habilita CORS
 4. En **CORS configuration**:
-   - **Allowed origins:** `*`
-   - **Allowed methods:** `*`
+   - **Allowed origins:** el origen de tu frontend (consulta el Lab 2); para curl no se necesita CORS.
+   - **Allowed methods:** `POST`
    - **Allowed headers:** `Content-Type`
-   - **Max age:** `86400`
+   - **Max age:** `300` (para poder comprobar cambios de CORS durante la clase).
 5. Haz clic en **Save**.
 6. Copia la **Function URL** y guárdala (la necesitarás para probar).
 
@@ -163,28 +211,58 @@ def lambda_handler(event, context):
 
 ### 6.1 – Crear la función Lambda
 
-1. En el dashboard de Lambda, haz clic en **Create function**.
+1. En **Lambda → Event Functions**, haz clic en **Create Event Function**.
 2. En el formulario:
    - **Function name:** `NOMBREALUMNO-Read`
    - **Runtime:** Python 3.12
    - **Execution role:** Selecciona **Use an existing role** → `NOMBREALUMNO-LambdaRole`
-3. Haz clic en **Create function**.
+3. Haz clic en **Create Event Function**.
 
 ### 6.2 – Añadir el código
 
 1. En el editor de código, reemplaza el contenido con:
 
 ```python
-import os, boto3
+import json
+import os
+from decimal import Decimal
 
-dynamodb = boto3.resource('dynamodb')
-table = dynamodb.Table(os.environ['TABLE_NAME'])
+import boto3
+
+table = boto3.resource("dynamodb").Table(os.environ["TABLE_NAME"])
+
+
+def encode(value):
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    raise TypeError(f"Tipo no admitido: {type(value).__name__}")
+
+
+def response(status, data):
+    return {
+        "statusCode": status,
+        "headers": {"Content-Type": "application/json"},
+        "body": json.dumps(data, default=encode, ensure_ascii=False),
+    }
+
 
 def lambda_handler(event, context):
-    # event opcional: {"limit": 25}
-    limit = int(event.get("limit", 20))
-    resp = table.scan(Limit=limit)
-    return {"count": resp.get("Count",0), "items": resp.get("Items", [])}
+    http = event.get("requestContext", {}).get("http")
+    if http is not None and http.get("method") != "GET":
+        return response(405, {"error": "Usa GET."})
+    params = (event.get("queryStringParameters") or {}) if http is not None else event
+    raw_limit = params.get("limit", 20)
+    try:
+        if type(raw_limit) not in (str, int):
+            raise ValueError()
+        limit = int(raw_limit)
+        if not 1 <= limit <= 50:
+            raise ValueError()
+    except ValueError:
+        return response(400, {"error": "limit debe ser un entero de 1 a 50."})
+
+    page = table.scan(Limit=limit)
+    return response(200, {"count": page.get("Count", 0), "items": page.get("Items", [])})
 ```
 
 2. Haz clic en **Deploy**.
@@ -208,10 +286,10 @@ def lambda_handler(event, context):
    - **Auth type:** `NONE`
    - **Cors:** Habilita CORS
 4. En **CORS configuration**:
-   - **Allowed origins:** `*`
-   - **Allowed methods:** `*`
+   - **Allowed origins:** el origen de tu frontend (consulta el Lab 2); para curl no se necesita CORS.
+   - **Allowed methods:** `GET`
    - **Allowed headers:** `Content-Type`
-   - **Max age:** `86400`
+   - **Max age:** `300` (para poder comprobar cambios de CORS durante la clase).
 5. Haz clic en **Save**.
 6. Copia la **Function URL** y guárdala.
 
@@ -229,21 +307,19 @@ def lambda_handler(event, context):
 ```bash
 curl -X POST https://TU-FUNCTION-URL-WRITER \
   -H "Content-Type: application/json" \
-  -d '{"name":"Alice","note":"Hola desde Lambda"}'
+  -d '{"name":"Alumno de prueba","note":"Nota sintética","grade":8.5}'
 ```
 
 Reemplaza `TU-FUNCTION-URL-WRITER` con la URL de la Lambda Writer.
 
-> **✅ Resultado esperado:** Deberías recibir una respuesta como `{"status":"ok","id":"uuid-generado"}`.
+> **✅ Resultado esperado:** Deberías recibir HTTP 201 y una respuesta como `{"status":"ok","id":"uuid-generado"}`.
 
 ### 7.2 – Probar Lambda Reader
 
 1. Ejecuta:
 
 ```bash
-curl -X POST https://TU-FUNCTION-URL-READER \
-  -H "Content-Type: application/json" \
-  -d '{"limit":10}'
+curl 'https://TU-FUNCTION-URL-READER/?limit=10'
 ```
 
 Reemplaza `TU-FUNCTION-URL-READER` con la URL de la Lambda Reader.
@@ -267,11 +343,7 @@ fetch('https://TU-FUNCTION-URL-WRITER', {
 .then(d => console.log(d))
 
 // Leer notas
-fetch('https://TU-FUNCTION-URL-READER', {
-  method: 'POST',
-  headers: {'Content-Type': 'application/json'},
-  body: JSON.stringify({limit: 20})
-})
+fetch('https://TU-FUNCTION-URL-READER/?limit=20')
 .then(r => r.json())
 .then(d => console.log(d))
 ```
@@ -279,6 +351,25 @@ fetch('https://TU-FUNCTION-URL-READER', {
 > **✅ Resultado esperado:** Las Lambdas funcionan correctamente desde el navegador.
 
 ---
+
+## Paso 8 – Comprobar los datos y cerrar el laboratorio
+
+- Registra tres notas ficticias: `grade: 8.5`, `grade: 0` y una sin el campo `grade`. La interfaz distingue «sin calificar» de cero.
+- Conserva cada ID devuelto. Consulta por clave en DynamoDB y comprueba el nombre, la observación y la calificación. Si verificas inmediatamente por API, usa `GetItem` con lectura consistente. No uses un `Scan` corto para verificar que un ID nuevo se guardó.
+- Con al menos tres elementos ya visibles, solicita `?limit=1` y `?limit=2` y comprueba el conteo. `Scan` no garantiza orden global y usa consistencia eventual por defecto.
+- Para probar directamente en consola, usa `{"name":"Alumno de prueba","note":"Ejemplo","grade":8.5}` en Writer y `{"limit":2}` en Reader. Verás el sobre `statusCode`/`body` de la respuesta Lambda; por HTTP recibes el cuerpo JSON.
+- Las Function URLs de este ejercicio son públicas. Usa una cuenta y datos de práctica, no datos reales; CORS no autentica. Verifica cuenta, región y prefijo antes de retirar solo los recursos propios al terminar: URLs/funciones, tabla, grupos de logs si existen y rol/política propios sin dependencias. Si continúas con el Lab 2, espera a terminar ambos.
+
+Para comprobar el código de las guías sin servicios reales, desde la raíz del repo:
+
+```bash
+python3 "Clase 4/tests/test_lambda.py"
+node "Clase 4/tests/frontend.test.cjs"
+```
+
+Las pruebas usan una tabla y respuestas simuladas. El paso con Function URLs reales sigue siendo una prueba aparte.
+
+[Function URLs: formato de petición](https://docs.aws.amazon.com/lambda/latest/dg/urls-invocation.html) · [DynamoDB: Scan](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Scan.html)
 
 ## Resultado esperado
 
