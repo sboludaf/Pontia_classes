@@ -50,9 +50,7 @@
       "Principal": "*",
       "Action": "s3:GetObject",
       "Resource": [
-        "arn:aws:s3:::NOMBREALUMNO-notas-app/index.html",
-        "arn:aws:s3:::NOMBREALUMNO-notas-app/styles.css",
-        "arn:aws:s3:::NOMBREALUMNO-notas-app/app.js"
+        "arn:aws:s3:::NOMBREALUMNO-notas-app/*"
       ]
     }
   ]
