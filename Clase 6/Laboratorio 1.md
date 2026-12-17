@@ -84,7 +84,7 @@ Escribe el identificador corto que te ha dado el docente, por ejemplo `07`. Solo
 ```bash
 unset LAB
 if read -r -p "Tu identificador de alumno: " ALUMNO && [[ $ALUMNO =~ ^[a-z0-9]{2,8}$ ]]; then
-  export LAB="rag-lab-a${ALUMNO}"
+  export LAB="rag-lab-${ALUMNO}"
   echo "Tu laboratorio: ${LAB}"
 else
   echo "Usa de 2 a 8 minúsculas o números y repite este paso."
