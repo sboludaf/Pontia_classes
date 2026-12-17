@@ -138,23 +138,43 @@ npx --yes --package aws-cdk@2.1149.0 cdk bootstrap "aws://${ACCOUNT_ID}/eu-west-
 
 ### Paso 5. Pon nombre a tu laboratorio y sintetiza
 
-Cambiar `example` por un identificador corto y único evita tocar los stacks de otra persona. Usa minúsculas, números o guiones; no uses nombres completos.
+Usa el **identificador único que te ha asignado el docente**, de 2 a 8 letras minúsculas o números. No uses tu nombre completo. Los laboratorios `rag-lab-example` y `rag-lab-cloudshell` están reservados para el docente.
 
-En la misma terminal Bash donde activaste el entorno virtual:
+En la misma terminal Bash donde activaste el entorno virtual, pega el bloque y escribe tu identificador cuando lo pida:
 
 ```bash
-LAB=rag-lab-example
-DEMO_MINUTES=180   # Ajusta al tiempo de tu práctica (1–480 minutos).
-DEMO_EXPIRES_AT=$(python -c 'import sys,time; print(int(time.time()) + int(sys.argv[1])*60)' "$DEMO_MINUTES")
+unset LAB LAB_ACCOUNT
 CDK=(npx --yes --package aws-cdk@2.1149.0 cdk)
-CONTEXTO=(-c "lab_name=$LAB" -c region=eu-west-1 -c upload_frontend=true \
-  -c public_demo=true -c "demo_expires_at=$DEMO_EXPIRES_AT")
 
-"${CDK[@]}" synth "${CONTEXTO[@]}" --output cdk.out --quiet
-"${CDK[@]}" ls --app cdk.out
+lab_cdk() {
+  local actual
+  if ! [[ ${LAB:-} =~ ^rag-lab-a[a-z0-9]{2,8}$ ]] || [[ ${LAB:-} == rag-lab-aexample ]]; then
+    printf '%s\n' 'No hay un nombre de alumno válido. Vuelve al paso 5.' >&2
+    return 1
+  fi
+  actual=$(aws sts get-caller-identity --query Account --output text) || return 1
+  if [[ $actual != "${LAB_ACCOUNT:-}" ]]; then
+    printf '%s\n' 'Ha cambiado la cuenta de AWS. No continúes hasta volver a la cuenta de prácticas.' >&2
+    return 1
+  fi
+  "${CDK[@]}" "$@"
+}
+
+if ! read -r -p 'Identificador de alumno asignado: ' ALUMNO ||
+   ! [[ $ALUMNO =~ ^[a-z0-9]{2,8}$ ]] || [[ $ALUMNO == example ]]; then
+  printf '%s\n' 'Identificador vacío, no válido o reservado. Repite el paso 5.' >&2
+elif LAB_ACCOUNT=$(aws sts get-caller-identity --query Account --output text); then
+  LAB="rag-lab-a${ALUMNO}"
+  DEMO_MINUTES=180   # Ajusta al tiempo de tu práctica (1–480 minutos).
+  DEMO_EXPIRES_AT=$(python -c 'import sys,time; print(int(time.time()) + int(sys.argv[1])*60)' "$DEMO_MINUTES")
+  CONTEXTO=(-c "lab_name=$LAB" -c region=eu-west-1 -c upload_frontend=true \
+    -c public_demo=true -c "demo_expires_at=$DEMO_EXPIRES_AT")
+  lab_cdk synth "${CONTEXTO[@]}" --output "cdk.out/$LAB" --quiet &&
+    lab_cdk ls --app "cdk.out/$LAB"
+fi
 ```
 
-> **✅ Resultado:** salen cinco stacks cuyo nombre empieza por `rag-lab-example-`: `storage`, `kb`, `lambdas`, `api` y `frontend`. `synth` no crea recursos en AWS. No cambies el nombre ni la caducidad entre pasos y conserva `cdk.out` para el despliegue y la limpieza.
+> **✅ Resultado:** si te asignaron `07`, salen cinco stacks bajo `rag-lab-a07-`: `storage`, `kb`, `lambdas`, `api` y `frontend`. `synth` no crea recursos en AWS. No cambies de cuenta ni de nombre entre pasos. Conserva `cdk.out/$LAB` para el despliegue y la limpieza.
 
 La caducidad se fija en este momento. Asegúrate de que cubre tanto el despliegue como la prueba. El modo sin login es explícito y solo se utiliza en la demo de clase.
 
@@ -165,7 +185,7 @@ Ejecuta cada bloque por separado. Cuando CDK te pida aprobación para los cambio
 #### 6.1. Almacenamiento
 
 ```bash
-"${CDK[@]}" deploy --app cdk.out --exclusively "${LAB}-storage"
+lab_cdk deploy --app "cdk.out/$LAB" --exclusively "${LAB}-storage"
 ```
 
 > **✅ Resultado:** se crean el bucket de documentos y las dos tablas de DynamoDB.
@@ -173,7 +193,7 @@ Ejecuta cada bloque por separado. Cuando CDK te pida aprobación para los cambio
 #### 6.2. Base de conocimiento
 
 ```bash
-"${CDK[@]}" deploy --app cdk.out --exclusively "${LAB}-kb"
+lab_cdk deploy --app "cdk.out/$LAB" --exclusively "${LAB}-kb"
 ```
 
 > **✅ Resultado:** CloudFormation muestra `KnowledgeBaseId` y `DataSourceId`. La colección de OpenSearch y el índice pueden tardar varios minutos en crearse.
@@ -181,7 +201,7 @@ Ejecuta cada bloque por separado. Cuando CDK te pida aprobación para los cambio
 #### 6.3. Funciones Lambda
 
 ```bash
-"${CDK[@]}" deploy --app cdk.out --exclusively "${LAB}-lambdas"
+lab_cdk deploy --app "cdk.out/$LAB" --exclusively "${LAB}-lambdas"
 ```
 
 > **✅ Resultado:** aparecen las funciones de subida y consulta.
@@ -189,7 +209,7 @@ Ejecuta cada bloque por separado. Cuando CDK te pida aprobación para los cambio
 #### 6.4. API Gateway
 
 ```bash
-"${CDK[@]}" deploy --app cdk.out --exclusively "${LAB}-api"
+lab_cdk deploy --app "cdk.out/$LAB" --exclusively "${LAB}-api"
 ```
 
 > **✅ Resultado:** el stack termina correctamente y muestra `ApiEndpoint`. **Espera antes de publicar la web:** el frontend usa los datos de este stack.
@@ -197,7 +217,7 @@ Ejecuta cada bloque por separado. Cuando CDK te pida aprobación para los cambio
 #### 6.5. Frontend
 
 ```bash
-"${CDK[@]}" deploy --app cdk.out --exclusively "${LAB}-frontend"
+lab_cdk deploy --app "cdk.out/$LAB" --exclusively "${LAB}-frontend"
 ```
 
 > **✅ Resultado:** después del despliegue de CloudFront aparece `FrontendUrl`. Ábrela en el navegador; deberías ver **RAG Lab**, con las secciones de subida de PDF y chat.
@@ -235,16 +255,16 @@ Si Bedrock marca **Complete** pero la consulta todavía no cita el PDF, espera u
 
 ### Paso 10. Borra tu laboratorio
 
-Comprueba de nuevo la cuenta y el nombre del prefijo antes de destruir recursos. Usa el **mismo `cdk.out`** del paso 5. Si un stack no llegó a crearse, omite ese nombre y borra los que sí existen, en este orden:
+Comprueba de nuevo la cuenta y el nombre del prefijo antes de destruir recursos. Usa la **misma terminal y el mismo `cdk.out/$LAB`** del paso 5. Si un stack no llegó a crearse, omite ese nombre y borra los que sí existen, en este orden:
 
 ```bash
 aws sts get-caller-identity --query Account --output text
 printf '%s\n' "$LAB"
-"${CDK[@]}" destroy --app cdk.out --exclusively "${LAB}-frontend"
-"${CDK[@]}" destroy --app cdk.out --exclusively "${LAB}-api"
-"${CDK[@]}" destroy --app cdk.out --exclusively "${LAB}-lambdas"
-"${CDK[@]}" destroy --app cdk.out --exclusively "${LAB}-kb"
-"${CDK[@]}" destroy --app cdk.out --exclusively "${LAB}-storage"
+lab_cdk destroy --app "cdk.out/$LAB" --exclusively "${LAB}-frontend"
+lab_cdk destroy --app "cdk.out/$LAB" --exclusively "${LAB}-api"
+lab_cdk destroy --app "cdk.out/$LAB" --exclusively "${LAB}-lambdas"
+lab_cdk destroy --app "cdk.out/$LAB" --exclusively "${LAB}-kb"
+lab_cdk destroy --app "cdk.out/$LAB" --exclusively "${LAB}-storage"
 ```
 
 > **✅ Resultado:** CloudFormation no muestra stacks activos con el prefijo de tu laboratorio. En **OpenSearch Service → Serverless → Collections**, comprueba que la colección de tu stack `-kb` se eliminó. Si algo sigue activo o falla el borrado, avisa al docente. No borres `CDKToolkit` ni los stacks de otras personas.
