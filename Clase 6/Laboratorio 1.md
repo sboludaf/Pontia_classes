@@ -29,7 +29,7 @@ Reserva unos **20–30 minutos** para el despliegue. OpenSearch y CloudFront pue
 
 ### Paso 1. Elige desde dónde vas a ejecutar los comandos
 
-Elige **una sola ruta**. Después, ambas usan los mismos pasos 2–10. Los recursos se crean en AWS también si trabajas desde tu ordenador.
+Elige **una sola ruta**. Después, las tres rutas usan los mismos pasos 2–10. Los recursos se crean en AWS también si trabajas desde tu ordenador.
 
 #### Opción A. Tu ordenador (Mac, Linux o Windows con WSL 2)
 
@@ -83,7 +83,7 @@ Si tu perfil usa otro método autorizado en vez de SSO, omite solo el comando `a
 
 #### Opción B. CloudShell (opcional)
 
-Entra en tu cuenta de prácticas, selecciona **Irlanda (eu-west-1)** y abre **CloudShell**. Usa la sesión de consola, sin configurar otro perfil. En CloudShell se ha observado un error `ENOSPC` (sin espacio) al descargar/descomprimir una imagen SAM en Docker, incluso usando `/tmp`. Si ocurre, sigue la **opción A**; mover el repositorio a `/tmp` no amplía el almacenamiento de Docker.
+Entra en tu cuenta de prácticas, selecciona **Irlanda (eu-west-1)** y abre **CloudShell**. Usa la sesión de consola, sin configurar otro perfil. En CloudShell se ha observado un error `ENOSPC` (sin espacio) al descargar/descomprimir una imagen SAM en Docker, incluso usando `/tmp`. Si ocurre, sigue la **opción A** (o la **C** si te han asignado una EC2); mover el repositorio a `/tmp` no amplía el almacenamiento de Docker.
 
 ```bash
 export LAB_WORKDIR=/tmp/pontia-clase6
@@ -92,7 +92,43 @@ export LAB_PYTHON=python3
 
 Aquí usamos `/tmp` porque la carpeta personal de CloudShell tiene [1 GB de espacio persistente](https://docs.aws.amazon.com/cloudshell/latest/userguide/vm-specs.html). Docker ya está disponible. Conserva la sesión hasta terminar: los archivos de `/tmp` no son persistentes.
 
-#### Común a las dos opciones: comprueba la cuenta y baja el repositorio
+#### Opción C. EC2 de prácticas con Session Manager (solo si te han dado acceso)
+
+Usa esta opción únicamente si el docente te ha asignado acceso personal a una EC2 preparada para el laboratorio. En la consola de AWS abre **Systems Manager → Session Manager → Start session**, selecciona tu instancia y abre Bash si la sesión no lo usa ya. No uséis una sesión o un usuario de sistema `ssm-user` compartido entre alumnos y docente: la caché de SSO queda en el directorio personal. No compartáis credenciales ni copiéis la caché.
+
+Comprueba que están disponibles Git, AWS CLI v2, Node.js, npm, Python 3.13 y Docker. Estos comandos están pensados para la máquina de prácticas **Amazon Linux x86_64**:
+
+```bash
+git --version &&
+aws --version &&
+node --version &&
+npm --version &&
+python3.13 --version &&
+docker info --format 'Docker activo ({{.OSType}}/{{.Architecture}})' &&
+df -h "$HOME" &&
+docker system df
+```
+
+Si todavía no existe tu perfil autorizado `pontia-lab`, configúralo una sola vez con la URL y región de SSO, cuenta y rol que te haya indicado el docente:
+
+```bash
+aws configure sso --profile pontia-lab --use-device-code
+```
+
+Inicia sesión con **tu propio acceso**. Abre en tu navegador el enlace que muestra AWS CLI y autoriza el código tú mismo; no lo compartas. Estos comandos evitan que la CLI use el rol de la propia EC2 en lugar de tu perfil:
+
+```bash
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SECURITY_TOKEN
+export AWS_PROFILE=pontia-lab
+export AWS_EC2_METADATA_DISABLED=true
+aws sso login --profile "$AWS_PROFILE" --use-device-code &&
+export LAB_WORKDIR="$HOME/pontia-clase6" &&
+export LAB_PYTHON=python3.13
+```
+
+> **✅ Resultado:** SSO confirma la sesión. Pasa al bloque común y verifica la cuenta y el rol antes de desplegar.
+
+#### Bloque común: comprueba la cuenta y baja el repositorio
 
 ```bash
 export AWS_REGION=eu-west-1
@@ -140,7 +176,7 @@ Si ves `CREATE_COMPLETE` o `UPDATE_COMPLETE`, sigue. Si el stack no existe o sal
 
 ### Paso 4. Ponle nombre a tu laboratorio
 
-Escribe el identificador corto que te ha dado el docente, por ejemplo `07`. Solo se introduce una vez. Si compartís la misma cuenta AWS, cada alumno necesita un identificador distinto aunque cada uno tenga su propia CloudShell.
+Escribe el identificador corto que te ha dado el docente, por ejemplo `07`. Solo se introduce una vez. Si compartís la misma cuenta AWS, cada alumno necesita un identificador distinto aunque cada uno ejecute los comandos desde su propio entorno.
 
 ```bash
 unset LAB
@@ -213,7 +249,7 @@ Cuando termine el despliegue, abre la URL `FrontendUrl` que aparece en la termin
 
 ### Paso 7. Sube un PDF y espera a que se indexe
 
-1. En la web, elige `data/pontia-example-vx17.pdf` de la carpeta del laboratorio. Si trabajas en local, la ruta parte de `~/pontia-clase6/Pontia_classes/Clase 6/clase6_lab1/`. Si estás en CloudShell, [descarga el PDF de GitHub](https://github.com/sboludaf/Pontia_classes/blob/main/Clase%206/clase6_lab1/data/pontia-example-vx17.pdf) con **Download raw file** y selecciónalo desde tu ordenador. El fichero de ejemplo no incluye datos reales.
+1. En la web, elige `data/pontia-example-vx17.pdf` de la carpeta del laboratorio. Si trabajas en local, la ruta parte de `~/pontia-clase6/Pontia_classes/Clase 6/clase6_lab1/`. Si trabajas desde CloudShell o EC2, [descarga el PDF de GitHub](https://github.com/sboludaf/Pontia_classes/blob/main/Clase%206/clase6_lab1/data/pontia-example-vx17.pdf) con **Download raw file** y selecciónalo desde tu ordenador. El fichero de ejemplo no incluye datos reales.
 2. Pulsa **Subir Documento** una sola vez. Si varios alumnos usan la misma web del docente, que suba el PDF solo una persona.
 3. En AWS abre **Bedrock → Knowledge bases**, busca la base por el `KnowledgeBaseId` que aparece en las salidas de tu stack `kb` y entra en su **Data source → Sync history**.
 4. Espera al estado **Complete** y comprueba que no hay documentos fallidos.
@@ -255,7 +291,7 @@ Solo si coinciden tu cuenta y el nombre de tu laboratorio, ejecuta el borrado:
 cdk_lab destroy "${LAB}-*"
 ```
 
-El borrado reutiliza las plantillas del paso 5 aunque la demo ya haya caducado. Conserva la misma terminal, el mismo `LAB` y la carpeta `cdk.out` hasta confirmar que los recursos ya no existen. En local, puedes renovar la sesión si caducó con `aws sso login --profile "$AWS_PROFILE"`. Si cambias de terminal, recupera las variables de tu opción del paso 1 y comprueba la cuenta. No vuelvas a descargar Git si ya tienes la carpeta: ejecuta el paso 2, introduce **el mismo** identificador en el paso 4 y define de nuevo la función sin sintetizar si conservas `cdk.out`:
+El borrado reutiliza las plantillas del paso 5 aunque la demo ya haya caducado. Conserva la misma terminal, el mismo `LAB` y la carpeta `cdk.out` hasta confirmar que los recursos ya no existen. En local, renueva la sesión si caducó con `aws sso login --profile "$AWS_PROFILE"`; en EC2, añade `--use-device-code`. Si cambias de terminal, recupera las variables de tu opción del paso 1 y comprueba la cuenta. No vuelvas a descargar Git si ya tienes la carpeta: ejecuta el paso 2, introduce **el mismo** identificador en el paso 4 y define de nuevo la función sin sintetizar si conservas `cdk.out`:
 
 ```bash
 cdk_lab() { test -n "$LAB" && cdk --app cdk.out "$@"; }
@@ -273,7 +309,7 @@ Si en CloudShell perdiste `/tmp`, recupera la carpeta desde Git y avisa al docen
 | --- | --- |
 | `Cloud assembly schema version mismatch` | Ejecuta `cdk --version`. Si no indica la versión del paso 2, repite ese bloque en la misma terminal. |
 | Docker da error o se queda sin espacio (`ENOSPC`) | En local, comprueba `docker info`, `df -h "$LAB_WORKDIR"` y `docker system df`; revisa el límite del disco virtual si usas Docker Desktop. Si estás en ARM, confirma que aplicaste el ajuste AMD64 del paso 1. En CloudShell, `df -h /tmp` no mide el espacio del motor de Docker: si falla la imagen SAM, usa la ruta local. No borres imágenes ni volúmenes de otros proyectos. |
-| AWS devuelve credenciales caducadas o una cuenta distinta | En local, vuelve a iniciar sesión con tu perfil y repite la comprobación STS del paso 1. En CloudShell, abre la sesión desde la cuenta de prácticas correcta. |
+| AWS devuelve credenciales caducadas o una cuenta distinta | En local o EC2, vuelve a iniciar sesión con tu perfil y repite la comprobación STS del paso 1. En CloudShell, abre la sesión desde la cuenta de prácticas correcta. |
 | Falta el parámetro `/cdk-bootstrap/hnb659fds/version` | Revisa que estás en la cuenta y región correctas; consulta el paso 3. |
 | CloudFormation indica que falta un `export` | Comprueba que todos los stacks previos terminaron sin errores. Si alguno falló, revisa su evento en CloudFormation antes de repetir el paso 5. |
 | La web devuelve 403 al abrirse | Espera a que el stack de frontend termine y abre su salida `FrontendUrl`, no la URL de S3. |
