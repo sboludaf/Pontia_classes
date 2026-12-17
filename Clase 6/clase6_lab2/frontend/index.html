@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Anota tus números de Navidad 2026 y prueba un sorteo simulado.">
+  <title>Mis décimos | Navidad 2026</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Chivo:wght@400;500;700&family=Ultra&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="container mast-inner">
+      <a class="brand" href="/">Mis décimos</a>
+      <span class="mast-year">Navidad 2026</span>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <h1 id="page-title">Tus números. Tu suerte.</h1>
+        <p>Guarda lo que juegas y prueba un sorteo de Navidad simulado.</p>
+      </div>
+      <div class="intro-mark" aria-hidden="true">26</div>
+    </section>
+
+    <section class="board" aria-label="Resumen de la simulación">
+      <div class="board-main">
+        <span>Premio simulado</span>
+        <strong class="figure" id="prize-total">Pendiente</strong>
+        <span id="draw-state">Todavía no has simulado el sorteo.</span>
+      </div>
+      <div class="board-side">
+        <div><span>Has jugado</span><strong class="num" id="stake-total">0 €</strong></div>
+        <div><span>Números anotados</span><strong class="num" id="ticket-count">0</strong></div>
+        <button class="button button-primary" id="draw-button" type="button">Simular sorteo</button>
+      </div>
+    </section>
+
+    <div class="workspace">
+      <section class="entry" aria-labelledby="entry-title">
+        <div class="section-head">
+          <h2 id="entry-title">Añade un número</h2>
+          <p>Puede ser un décimo completo o una participación.</p>
+        </div>
+        <form id="ticket-form" novalidate>
+          <div class="field">
+            <label for="ticket-number">Número de 5 cifras</label>
+            <input id="ticket-number" name="number" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" placeholder="00000" autocomplete="off" required aria-describedby="number-help">
+            <small id="number-help">Conserva los ceros iniciales.</small>
+          </div>
+          <div class="field">
+            <label for="ticket-stake">Importe jugado (€)</label>
+            <input id="ticket-stake" name="stake" type="number" min="0.01" max="20" step="0.01" value="20" required aria-describedby="stake-help">
+            <small id="stake-help">Entre 0,01 € y 20 € por registro.</small>
+          </div>
+          <button class="button button-primary form-button" type="submit">Guardar número</button>
+        </form>
+      </section>
+
+      <section class="ledger" aria-labelledby="ledger-title">
+        <div class="section-head ledger-head">
+          <div>
+            <h2 id="ledger-title">Tu resguardo</h2>
+            <p>Todo queda guardado en la base de datos.</p>
+          </div>
+          <span class="receipt-year">2026</span>
+        </div>
+        <div class="table-wrap" id="table-wrap" hidden>
+          <table>
+            <thead><tr><th scope="col">Número</th><th scope="col">Juegas</th><th scope="col">Resultado</th><th scope="col">Premio</th><th scope="col"><span class="visually-hidden">Acciones</span></th></tr></thead>
+            <tbody id="ticket-rows"></tbody>
+          </table>
+        </div>
+        <div class="empty" id="empty-state">
+          <strong>Aún no hay números.</strong>
+          <p>Anota el primero para preparar tu resguardo.</p>
+        </div>
+        <p class="draw-detail" id="draw-detail" hidden></p>
+      </section>
+    </div>
+
+    <p class="notice">Esto es un juego, no el resultado oficial de 2026. Solo se simulan los premios exactos principales y el reintegro; no se incluyen pedreas, aproximaciones ni centenas. Los premios son proporcionales al importe jugado sobre un décimo de 20 €.</p>
+    <div id="message" class="message" role="alert" hidden></div>
+  </main>
+  <footer class="footer container">Una simulación para probar suerte, no para cobrar premios.</footer>
+</body>
+</html>

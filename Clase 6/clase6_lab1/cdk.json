@@ -3,7 +3,7 @@
   "context": {
     "lab_name": "rag-lab",
     "region": "eu-west-1",
-    "upload_frontend": false,
+    "upload_frontend": true,
     "public_demo": false
   }
 }

@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mis décimos | Arquitectura AWS</title>
+  <style id="diagram-css">
+    :root {
+      color-scheme: dark;
+      --bg: #0b101a;
+      --panel: #111c2a;
+      --card: #172638;
+      --card-stroke: #3a546b;
+      --ink: #f1f6f7;
+      --muted: #a4b9c8;
+      --faint: #7093a6;
+      --vpc: #122437;
+      --vpc-border: #4a798d;
+      --public: #14364a;
+      --public-border: #44a3c2;
+      --private: #273129;
+      --private-border: #89b66d;
+      --line: #dcecf1;
+      --image-line: #f8aa4b;
+      --secret-line: #cfb6ee;
+      --grid: rgba(132, 168, 186, .09);
+    }
+    body.light {
+      color-scheme: light;
+      --bg: #eef3f2;
+      --panel: #f9fcfa;
+      --card: #fff;
+      --card-stroke: #95acba;
+      --ink: #162b3b;
+      --muted: #496474;
+      --faint: #617d8a;
+      --vpc: #e5f0f1;
+      --vpc-border: #548694;
+      --public: #dcf1f3;
+      --public-border: #3d92ac;
+      --private: #e9f0df;
+      --private-border: #6e9c56;
+      --line: #315369;
+      --image-line: #aa6518;
+      --secret-line: #79579c;
+      --grid: rgba(30, 75, 91, .10);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(900px 550px at 8% 0%, #19354a 0%, transparent 70%),
+        radial-gradient(670px 470px at 96% 15%, #263a30 0%, transparent 75%), var(--bg);
+      color: var(--ink);
+      font-family: "Avenir Next", "Trebuchet MS", sans-serif;
+    }
+    body.light {
+      background: radial-gradient(880px 590px at 8% 0%, #d5eced 0%, transparent 72%),
+        radial-gradient(760px 550px at 96% 15%, #e4edd7 0%, transparent 75%), var(--bg);
+    }
+    .shell { max-width: 1700px; margin: auto; padding: 34px clamp(18px, 3vw, 52px) 42px; }
+    header { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+    .eyebrow { color: #ffbc70; font-size: 12px; font-weight: 800; letter-spacing: .19em; text-transform: uppercase; }
+    h1 { font-size: clamp(30px, 3.5vw, 55px); letter-spacing: -.045em; line-height: 1.07; margin: 8px 0; font-weight: 750; }
+    header p { color: var(--muted); margin: 0; font-size: 16px; max-width: 780px; }
+    .tools { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding-top: 7px; }
+    button {
+      background: var(--panel); color: var(--ink); border: 1px solid var(--card-stroke);
+      border-radius: 9px; padding: 10px 13px; font: 700 12px "Avenir Next", "Trebuchet MS", sans-serif;
+      cursor: pointer; white-space: nowrap;
+    }
+    button:hover, button:focus-visible { border-color: #f6ab59; outline: none; }
+    .viewport {
+      border: 1px solid var(--card-stroke); border-radius: 18px; overflow-x: auto;
+      background: var(--panel); box-shadow: 0 24px 72px rgba(0,0,0,.17);
+    }
+    .diagram { display: block; width: 100%; min-width: 1050px; height: auto; }
+    .diagram text { fill: var(--ink); font-family: "Avenir Next", "Trebuchet MS", sans-serif; }
+    .diagram .muted { fill: var(--muted); }
+    .diagram .faint { fill: var(--faint); }
+    .diagram .tiny { font-size: 12px; letter-spacing: .08em; font-weight: 800; }
+    .diagram .small { font-size: 14px; }
+    .diagram .body { font-size: 16px; }
+    .diagram .head { font-size: 20px; font-weight: 750; letter-spacing: -.015em; }
+    .diagram .region-title { font-size: 19px; font-weight: 750; }
+    .diagram .caption { font-size: 14px; font-weight: 700; }
+    .diagram .grid-fill { fill: url(#grid); }
+    .diagram .vpc { fill: var(--vpc); stroke: var(--vpc-border); stroke-width: 2; }
+    .diagram .public { fill: var(--public); stroke: var(--public-border); stroke-width: 2; stroke-dasharray: 9 7; }
+    .diagram .private { fill: var(--private); stroke: var(--private-border); stroke-width: 2; stroke-dasharray: 9 7; }
+    .diagram .node { fill: var(--card); stroke: var(--card-stroke); stroke-width: 1.7; }
+    .diagram .node:hover { stroke: #ffbc70; stroke-width: 2.5; }
+    .diagram .edge { fill: none; stroke: var(--line); stroke-width: 2.6; marker-end: url(#arrow); }
+    .diagram .asset-edge { fill: none; stroke: var(--image-line); stroke-width: 2; stroke-dasharray: 8 7; marker-end: url(#asset-arrow); }
+    .diagram .secret-edge { fill: none; stroke: var(--secret-line); stroke-width: 2; stroke-dasharray: 8 7; marker-end: url(#secret-arrow); }
+    .diagram .edge-label { fill: var(--panel); stroke: var(--card-stroke); stroke-width: 1; }
+    .diagram .legend-stroke { stroke: var(--line); }
+    .diagram .risk { fill: #f3a788; }
+    .diagram .accent { fill: #ffbc70; }
+    .notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+    .notes article { background: var(--panel); border: 1px solid var(--card-stroke); border-radius: 12px; padding: 17px 20px; }
+    .notes strong { display: block; font-size: 14px; margin-bottom: 6px; }
+    .notes span { display: block; color: var(--muted); font-size: 13px; line-height: 1.5; }
+    footer { color: var(--faint); font-size: 12px; line-height: 1.5; margin-top: 17px; }
+    footer a { color: var(--muted); }
+    @media (max-width: 900px) {
+      header { flex-direction: column; }
+      .tools { justify-content: flex-start; }
+      .notes { grid-template-columns: 1fr; }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .viewport { animation: rise .7s ease both; }
+      .diagram .asset-edge, .diagram .secret-edge { animation: march 2.8s linear infinite; }
+      @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+      @keyframes march { to { stroke-dashoffset: -30; } }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header>
+      <div>
+        <div class="eyebrow">AWS / EU-WEST-1 / CLASE 6</div>
+        <h1>Mis décimos, en AWS</h1>
+        <p>Una URL pública para la web y la API. PostgreSQL permanece en subredes aisladas.</p>
+      </div>
+      <div class="tools" aria-label="Opciones del diagrama">
+        <button type="button" id="theme">Modo claro</button>
+        <button type="button" id="export-svg">Descargar SVG</button>
+        <button type="button" id="export-png">Descargar PNG</button>
+      </div>
+    </header>
+    <div class="viewport" role="region" aria-label="Diagrama de arquitectura AWS; desplaza horizontalmente en pantallas pequeñas" tabindex="0">
+      <svg id="diagram" class="diagram" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1560 835" role="img" aria-labelledby="svg-title svg-desc">
+        <title id="svg-title">Arquitectura AWS de Mis décimos</title>
+        <desc id="svg-desc">Navegador a ALB público, enrutado a frontend Nginx y backend FastAPI en ECS Fargate dentro de subredes públicas. Backend conecta a RDS PostgreSQL en subred aislada usando su rol IAM y TLS. ECR aporta imágenes; el secreto maestro se entrega solo al job efímero de bootstrap y CloudWatch recoge logs.</desc>
+        <defs>
+          <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="var(--grid)"/></pattern>
+          <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L8 4.5L1 8" fill="none" stroke="var(--line)" stroke-width="1.6"/></marker>
+          <marker id="asset-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L8 4.5L1 8" fill="none" stroke="var(--image-line)" stroke-width="1.6"/></marker>
+          <marker id="secret-arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto" markerUnits="userSpaceOnUse"><path d="M1 1L8 4.5L1 8" fill="none" stroke="var(--secret-line)" stroke-width="1.6"/></marker>
+        </defs>
+        <rect class="grid-fill" x="0" y="0" width="1560" height="835"/>
+        <text x="41" y="77" class="tiny muted">INTERNET</text>
+        <text x="1320" y="77" class="tiny muted">SERVICIOS AWS / FUERA DE LA VPC</text>
+
+        <rect class="vpc" x="260" y="96" width="1030" height="650" rx="19"/>
+        <image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iODBweCIgaGVpZ2h0PSI4MHB4IiB2aWV3Qm94PSIwIDAgODAgODAiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BbWF6b24tVmlydHVhbC1Qcml2YXRlLUNsb3VkXzY0PC90aXRsZT4KICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS82NC9BcmNoX0FtYXpvbi1WaXJ0dWFsLVByaXZhdGUtQ2xvdWRfNjQiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS1CRy82NC9OZXR3b3JraW5nLUNvbnRlbnQtRGVsaXZlcnkiIGZpbGw9IiM4QzRGRkYiPgogICAgICAgICAgICA8cmVjdCBpZD0iUmVjdGFuZ2xlIiB4PSIwIiB5PSIwIiB3aWR0aD0iODAiIGhlaWdodD0iODAiPjwvcmVjdD4KICAgICAgICA8L2c+CiAgICAgICAgPHBhdGggZD0iTTYxLDQxLjM3MTcwMjUgTDU1LjUsMzkuMTcxNzAyNSBMNTUuNSw1OS4xMjI3MDI1IEM1Ny4xMDYsNTguOTYyNzAyNSA1OC40MDEsNTguNDM0NzAyNSA1OS4zMjEsNTcuNTAwNzAyNSBDNjEuMDIxLDU1Ljc3MjcwMjUgNjEuMDAxLDUzLjIzOTcwMjUgNjEsNTMuMjE0NzAyNSBMNjEsNDEuMzcxNzAyNSBaIE01My41LDU5LjEzNTcwMjUgTDUzLjUsMzkuMTcxNzAyNSBMNDgsNDEuMzcxNzAyNSBMNDgsNTMuMTk0NzAyNSBDNDguMDA3LDUzLjQwMTcwMjUgNDguMjM0LDU4LjU1MTcwMjUgNTMuNSw1OS4xMzU3MDI1IEw1My41LDU5LjEzNTcwMjUgWiBNNjMsNTMuMTk0NzAyNSBDNjMuMDAzLDUzLjMwNzcwMjUgNjMuMDUzLDU2LjU0MTcwMjUgNjAuNzY1LDU4Ljg4NDcwMjUgQzU5LjI2OSw2MC40MTc3MDI1IDU3LjE2LDYxLjE5NDcwMjUgNTQuNSw2MS4xOTQ3MDI1IEM0Ny45MjcsNjEuMTk0NzAyNSA0Ni4wNjUsNTUuOTc2NzAyNSA0Niw1My4yMTg3MDI1IEw0Niw0MC42OTQ3MDI1IEM0Niw0MC4yODU3MDI1IDQ2LjI0OSwzOS45MTc3MDI1IDQ2LjYyOSwzOS43NjU3MDI1IEw1NC4xMjksMzYuNzY1NzAyNSBDNTQuMzY3LDM2LjY3MDcwMjUgNTQuNjMzLDM2LjY3MDcwMjUgNTQuODcxLDM2Ljc2NTcwMjUgTDYyLjM3MSwzOS43NjU3MDI1IEM2Mi43NTEsMzkuOTE3NzAyNSA2Myw0MC4yODU3MDI1IDYzLDQwLjY5NDcwMjUgTDYzLDUzLjE5NDcwMjUgWiBNNjYuMDAxLDUxLjIyODcwMjUgTDY2LDM3Ljg3MTcwMjUgTDU0LjUsMzMuMjcxNzAyNSBMNDMsMzcuODcxNzAyNSBMNDMsNTEuMTk0NzAyNSBDNDIuOTk4LDUxLjI4NTcwMjUgNDIuODY1LDU3LjQyMjcwMjUgNDYuNTM0LDYxLjE5ODcwMjUgQzQ4LjQ2Niw2My4xODY3MDI1IDUxLjE0Niw2NC4xOTQ3MDI1IDU0LjUsNjQuMTk0NzAyNSBDNTcuODc3LDY0LjE5NDcwMjUgNjAuNTcsNjMuMTc5NzAyNSA2Mi41MDQsNjEuMTc4NzAyNSBDNjYuMTY4LDU3LjM4NjcwMjUgNjYuMDAzLDUxLjI4OTcwMjUgNjYuMDAxLDUxLjIyODcwMjUgTDY2LjAwMSw1MS4yMjg3MDI1IFogTTYzLjk0Miw2Mi41Njc3MDI1IEM2MS42MTcsNjQuOTc0NzAyNSA1OC40NCw2Ni4xOTQ3MDI1IDU0LjUsNjYuMTk0NzAyNSBDNTAuNTc5LDY2LjE5NDcwMjUgNDcuNDEzLDY0Ljk3ODcwMjUgNDUuMDksNjIuNTgwNzAyNSBDNDAuODMxLDU4LjE4NzcwMjUgNDAuOTkxLDUxLjQ0NzcwMjUgNDEsNTEuMTYzNzAyNSBMNDEsMzcuMTk0NzAyNSBDNDEsMzYuNzg1NzAyNSA0MS4yNDksMzYuNDE3NzAyNSA0MS42MjksMzYuMjY1NzAyNSBMNTQuMTI5LDMxLjI2NTcwMjUgQzU0LjM2NywzMS4xNzA3MDI1IDU0LjYzMywzMS4xNzA3MDI1IDU0Ljg3MSwzMS4yNjU3MDI1IEw2Ny4zNzEsMzYuMjY1NzAyNSBDNjcuNzUxLDM2LjQxNzcwMjUgNjgsMzYuNzg1NzAyNSA2OCwzNy4xOTQ3MDI1IEw2OCw1MS4xOTQ3MDI1IEM2OC4wMDksNTEuNDQ0NzAyNSA2OC4xODksNTguMTcyNzAyNSA2My45NDIsNjIuNTY3NzAyNSBMNjMuOTQyLDYyLjU2NzcwMjUgWiBNMjMuMDU1LDQ3LjE5NDcwMjUgTDM4LDQ3LjE5NDcwMjUgTDM4LDQ5LjE5NDcwMjUgTDIzLjA1NSw0OS4xOTQ3MDI1IEMxNi45NzcsNDkuMTk0NzAyNSAxMi4zMzcsNDUuMTQyNzAyNSAxMi4wMjQsMzkuNTU5NzAyNSBDMTIuMDAyLDM5LjMzMTcwMjUgMTIsMzkuMDY1NzAyNSAxMiwzOC43OTk3MDI1IEMxMiwzMS45MzA3MDI1IDE2LjgwMywyOS40MDE3MDI1IDE5LjYwNCwyOC41MTE3MDI1IEMxOS41ODQsMjguMTkwNzAyNSAxOS41NzQsMjcuODY1NzAyNSAxOS41NzQsMjcuNTM4NzAyNSBDMTkuNTc0LDIyLjA4NTcwMjUgMjMuNDY0LDE2LjM4MDcwMjUgMjguNjIxLDE0LjI2ODcwMjUgQzM0LjY3NywxMS43ODg3MDI1IDQxLjA2MiwxMi45ODk3MDI1IDQ1LjY5NSwxNy40NzU3MDI1IEM0Ny4yNTYsMTguOTk2NzAyNSA0OC40NDYsMjAuNjIwNzAyNSA0OS4zMDcsMjIuNDA5NzAyNSBDNTAuNTEzLDIxLjM3NDcwMjUgNTEuOTY5LDIwLjgxODcwMjUgNTMuNTI5LDIwLjgxODcwMjUgQzU2LjgzNCwyMC44MTg3MDI1IDYwLjMzLDIzLjQxMjcwMjUgNjAuOTMxLDI4LjM4MTcwMjUgQzYzLjExNCwyOC45MzE3MDI1IDY1Ljg1NCwzMC4wOTk3MDI1IDY3Ljc4OCwzMi41Nzk3MDI1IEw2Ni4yMTIsMzMuODA5NzAyNSBDNjQuNDMsMzEuNTIzNzAyNSA2MS43NDEsMzAuNTcxNzAyNSA1OS44LDMwLjE3MzcwMjUgQzU5LjM1NSwzMC4wODM3MDI1IDU5LjAyOCwyOS43MDU3MDI1IDU5LjAwMiwyOS4yNTM3MDI1IEM1OC43NDEsMjQuODMyNzAyNSA1NS45ODIsMjIuODE4NzAyNSA1My41MjksMjIuODE4NzAyNSBDNTIuMDY3LDIyLjgxODcwMjUgNTAuNzcxLDIzLjUwODcwMjUgNDkuNzgsMjQuODEzNzAyNSBDNDkuNTU5LDI1LjEwNTcwMjUgNDkuMTk5LDI1LjI1NjcwMjUgNDguODM1LDI1LjE5ODcwMjUgQzQ4LjQ3NCwyNS4xNDM3MDI1IDQ4LjE3LDI0Ljg5NjcwMjUgNDguMDQ1LDI0LjU1MzcwMjUgQzQ3LjI3OCwyMi40NjM3MDI1IDQ2LjA1NCwyMC42MTc3MDI1IDQ0LjMwMiwxOC45MTA3MDI1IEM0MC4yNTgsMTQuOTk2NzAyNSAzNC42NzYsMTMuOTUxNzAyNSAyOS4zNzksMTYuMTE5NzAyNSBDMjQuOTMsMTcuOTQxNzAyNSAyMS41NzQsMjIuODUwNzAyNSAyMS41NzQsMjcuNTM4NzAyNSBDMjEuNTc0LDI4LjA3OTcwMjUgMjEuNjA1LDI4LjYxNDcwMjUgMjEuNjY4LDI5LjEyNzcwMjUgQzIxLjcyOSwyOS42Mjg3MDI1IDIxLjQwNSwzMC4wOTY3MDI1IDIwLjkxNSwzMC4yMTg3MDI1IEMxOC4zMzMsMzAuODU3NzAyNSAxNCwzMi44MjM3MDI1IDE0LDM4Ljc5OTcwMjUgQzE0LDM5LjAwMTcwMjUgMTMuOTk4LDM5LjIwNDcwMjUgMTQuMDE4LDM5LjQwNzcwMjUgQzE0LjI3Miw0My45MzU3MDI1IDE4LjA3Miw0Ny4xOTQ3MDI1IDIzLjA1NSw0Ny4xOTQ3MDI1IEwyMy4wNTUsNDcuMTk0NzAyNSBaIiBpZD0iQW1hem9uLVZpcnR1YWwtUHJpdmF0ZS1DbG91ZF9JY29uXzY0X1NxdWlkIiBmaWxsPSIjRkZGRkZGIj48L3BhdGg+CiAgICA8L2c+Cjwvc3ZnPg==" x="282" y="119" width="54" height="54"/>
+        <text x="348" y="146" class="region-title">Amazon VPC</text>
+        <text x="348" y="169" class="small muted">eu-west-1 · dos zonas de disponibilidad · sin NAT Gateway</text>
+
+        <rect class="public" x="288" y="204" width="644" height="490" rx="17"/>
+        <image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iODBweCIgaGVpZ2h0PSI4MHB4IiB2aWV3Qm94PSIwIDAgODAgODAiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BbWF6b24tRWxhc3RpYy1Db250YWluZXItU2VydmljZV82NDwvdGl0bGU+CiAgICA8ZyBpZD0iSWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BbWF6b24tRWxhc3RpYy1Db250YWluZXItU2VydmljZV82NCIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjEiIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+CiAgICAgICAgPGcgaWQ9Ikljb24tQXJjaGl0ZWN0dXJlLUJHLzY0L0NvbXB1dGUiIGZpbGw9IiNFRDcxMDAiPgogICAgICAgICAgICA8cmVjdCBpZD0iUmVjdGFuZ2xlIiB4PSIwIiB5PSIwIiB3aWR0aD0iODAiIGhlaWdodD0iODAiPjwvcmVjdD4KICAgICAgICA8L2c+CiAgICAgICAgPHBhdGggZD0iTTY0LDQ4LjIzNDAwOTUgTDU2LDQzLjQzMzAxMTcgTDU2LDMyLjAwMDAxNjkgQzU2LDMxLjY0NDAxNzEgNTUuODEyLDMxLjMxNTAxNzIgNTUuNTA0LDMxLjEzNjAxNzMgTDQ0LDI0LjQyNjAyMDQgTDQ0LDE0Ljc1MjAyNDggTDY0LDI2LjU3MTAxOTQgTDY0LDQ4LjIzNDAwOTUgWiBNNjUuNTA5LDI1LjEzOTAyIEw0My41MDksMTIuMTM5MDI2IEM0My4xOTksMTEuOTU2MDI2MSA0Mi44MTgsMTEuOTU0MDI2MSA0Mi41MDQsMTIuMTMxMDI2IEM0Mi4xOTMsMTIuMzA5MDI1OSA0MiwxMi42NDEwMjU3IDQyLDEzLjAwMDAyNTYgTDQyLDI1LjAwMDAyMDEgQzQyLDI1LjM1NTAxOTkgNDIuMTg5LDI1LjY4NDAxOTggNDIuNDk2LDI1Ljg2NDAxOTcgTDU0LDMyLjU3NDAxNjYgTDU0LDQ0LjAwMDAxMTQgQzU0LDQ0LjM1MTAxMTMgNTQuMTg1LDQ0LjY3NzAxMTEgNTQuNDg2LDQ0Ljg1NzAxMSBMNjQuNDg2LDUwLjg1NzAwODMgQzY0LjY0NCw1MC45NTIwMDgyIDY0LjgyMiw1MSA2NSw1MSBDNjUuMTcsNTEgNjUuMzQsNTAuOTU3MDA4MiA2NS40OTMsNTAuODcwMDA4MyBDNjUuODA3LDUwLjY5MzAwODQgNjYsNTAuMzYwMDA4NSA2Niw1MCBMNjYsMjYuMDAwMDE5NiBDNjYsMjUuNjQ2MDE5OCA2NS44MTQsMjUuMzE5MDIgNjUuNTA5LDI1LjEzOTAyIEw2NS41MDksMjUuMTM5MDIgWiBNNDAuNDQ1LDY2Ljg2MzAwMSBMMTcsNTQuMzk5MDA2NyBMMTcsMjYuNTcxMDE5NCBMMzcsMTQuNzUyMDI0OCBMMzcsMjQuNDUxMDIwNCBMMjYuNDYzLDMxLjE1NjAxNzMgQzI2LjE3NSwzMS4zNDAwMTcyIDI2LDMxLjY1ODAxNzEgMjYsMzIuMDAwMDE2OSBMMjYsNDkuMDAwMDA5MSBDMjYsNDkuMzczMDA5IDI2LjIwOCw0OS43MTUwMDg4IDI2LjUzOCw0OS44ODcwMDg3IEwzOS45OTEsNTYuODg3MDA1NSBDNDAuMjgsNTcuMDM3MDA1NSA0MC42MjQsNTcuMDM4MDA1NSA0MC45MTIsNTYuODg4MDA1NSBMNTMuOTY0LDUwLjE0NDAwODYgTDYxLjk5Niw1NC45NjQwMDY0IEw0MC40NDUsNjYuODYzMDAxIFogTTY0LjUxNSw1NC4xNDIwMDY4IEw1NC41MTUsNDguMTQyMDA5NSBDNTQuMjE3LDQ3Ljk2NDAwOTYgNTMuODQ5LDQ3Ljk1MjAwOTYgNTMuNTQxLDQ4LjExMjAwOTUgTDQwLjQ1NSw1NC44NzMwMDY1IEwyOCw0OC4zOTMwMDk0IEwyOCwzMi41NDkwMTY3IEwzOC41MzcsMjUuODQ0MDE5NyBDMzguODI1LDI1LjY2MDAxOTggMzksMjUuMzQyMDE5OSAzOSwyNS4wMDAwMjAxIEwzOSwxMy4wMDAwMjU2IEMzOSwxMi42NDEwMjU3IDM4LjgwOCwxMi4zMDkwMjU5IDM4LjQ5NiwxMi4xMzEwMjYgQzM4LjE4NCwxMS45NTQwMjYxIDM3LjgwMiwxMS45NTYwMjYxIDM3LjQ5MSwxMi4xMzkwMjYgTDE1LjQ5MSwyNS4xMzkwMiBDMTUuMTg3LDI1LjMxOTAyIDE1LDI1LjY0NjAxOTggMTUsMjYuMDAwMDE5NiBMMTUsNTUgQzE1LDU1LjM2OTAwNjIgMTUuMjA0LDU1LjcwOTAwNjEgMTUuNTMsNTUuODgzMDA2IEwzOS45ODQsNjguODgzMDAwMSBDNDAuMTMxLDY4Ljk2MSA0MC4yOTIsNjkgNDAuNDUzLDY5IEM0MC42Miw2OSA0MC43ODYsNjguOTU4IDQwLjkzNyw2OC44NzUwMDAxIEw2NC40ODQsNTUuODc1MDA2IEM2NC43OTcsNTUuNzAyMDA2MSA2NC45OTMsNTUuMzc1MDA2MiA2NS4wMDAxNDE2LDU1LjAxODAwNjQgQzY1LjAwNiw1NC42NjAwMDY2IDY0LjgyMSw1NC4zMjYwMDY3IDY0LjUxNSw1NC4xNDIwMDY4IEw2NC41MTUsNTQuMTQyMDA2OCBaIiBpZD0iQW1hem9uLUVsYXN0aWMtQ29udGFpbmVyLVNlcnZpY2VfSWNvbl82NF9TcXVpZCIgZmlsbD0iI0ZGRkZGRiI+PC9wYXRoPgogICAgPC9nPgo8L3N2Zz4=" x="310" y="221" width="39" height="39"/>
+        <text x="360" y="239" class="caption">SUBREDES PÚBLICAS · 2 AZ</text>
+        <text x="360" y="259" class="small muted">ALB + ECS Fargate · tareas con IP pública para salida</text>
+
+        <rect class="private" x="953" y="266" width="307" height="386" rx="17"/>
+        <text x="978" y="298" class="caption">SUBREDES AISLADAS · 2 AZ</text>
+        <text x="978" y="321" class="small muted">Sin ruta a internet</text>
+        <text x="978" y="631" class="small muted">Subnet group de 2 AZ · DB en 1 AZ</text>
+
+        <path class="edge" d="M218 452 H319"/>
+        <path class="edge" d="M508 423 H559 V343 H623"/>
+        <path class="edge" d="M508 488 H560 V584 H623"/>
+        <path class="edge" d="M903 581 H949 V482 H986"/>
+        <path class="asset-edge" d="M1320 247 H1256 V198 H913 V204"/>
+        <path class="secret-edge" d="M1320 430 H1298 V130 H554 V317 H550"/>
+
+        <g><rect class="edge-label" x="238" y="406" width="92" height="28" rx="7"/><text x="252" y="425" class="tiny">HTTP :80</text></g>
+        <g><rect class="edge-label" x="512" y="341" width="91" height="28" rx="7"/><text x="525" y="360" class="tiny">RESTO /</text></g>
+        <g><rect class="edge-label" x="505" y="541" width="108" height="28" rx="7"/><text x="519" y="560" class="tiny">/API/*</text></g>
+        <g><rect class="edge-label" x="907" y="546" width="113" height="28" rx="7"/><text x="916" y="565" class="tiny">IAM · TLS :5432</text></g>
+        <text x="1045" y="190" class="tiny accent">PULL DE IMÁGENES</text>
+        <text x="734" y="119" class="tiny muted">SECRETO MAESTRO · SOLO JOB EFÍMERO</text>
+
+        <g>
+          <rect class="node" x="36" y="377" width="182" height="146" rx="15"/>
+          <rect x="56" y="401" width="46" height="35" rx="5" fill="none" stroke="var(--muted)" stroke-width="2"/>
+          <path d="M56 411H102M64 407h2m5 0h2" stroke="var(--muted)" stroke-width="2" fill="none"/>
+          <text x="56" y="466" class="head">Navegador</text>
+          <text x="56" y="490" class="small muted">Web + llamadas /api/</text>
+        </g>
+
+        <g>
+          <rect class="node" x="320" y="275" width="230" height="83" rx="13"/>
+          <image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iODBweCIgaGVpZ2h0PSI4MHB4IiB2aWV3Qm94PSIwIDAgODAgODAiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BV1MtRmFyZ2F0ZV82NDwvdGl0bGU+CiAgICA8ZyBpZD0iSWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BV1MtRmFyZ2F0ZV82NCIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjEiIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+CiAgICAgICAgPGcgaWQ9Ikljb24tQXJjaGl0ZWN0dXJlLUJHLzY0L0NvbXB1dGUiIGZpbGw9IiNFRDcxMDAiPgogICAgICAgICAgICA8cmVjdCBpZD0iUmVjdGFuZ2xlIiB4PSIwIiB5PSIwIiB3aWR0aD0iODAiIGhlaWdodD0iODAiPjwvcmVjdD4KICAgICAgICA8L2c+CiAgICAgICAgPHBhdGggZD0iTTUyLDU2LjUyMyBMNTIsNTEuNjc3IEw1NSw1MC40NzcgTDU1LDU1LjMyMyBMNTIsNTYuNTIzIFogTTQ3LDUwLjQ3NyBMNTAsNTEuNjc3IEw1MCw1Ni41MjMgTDQ3LDU1LjMyMyBMNDcsNTAuNDc3IFogTTQxLDYzLjUyMyBMNDEsNTguNjc3IEw0NCw1Ny40NzcgTDQ0LDYyLjMyMyBMNDEsNjMuNTIzIFogTTM2LDU3LjQ3NyBMMzksNTguNjc3IEwzOSw2My41MjMgTDM2LDYyLjMyMyBMMzYsNTcuNDc3IFogTTMwLDU2LjUyMyBMMzAsNTEuNjc3IEwzMyw1MC40NzcgTDMzLDU1LjMyMyBMMzAsNTYuNTIzIFogTTI1LDUwLjQ3NyBMMjgsNTEuNjc3IEwyOCw1Ni41MjMgTDI1LDU1LjMyMyBMMjUsNTAuNDc3IFogTTI5LDQ4LjA3NyBMMzEuMzA4LDQ5IEwyOSw0OS45MjMgTDI2LjY5Miw0OSBMMjksNDguMDc3IFogTTQwLDU1LjA3NyBMNDIuMzA4LDU2IEw0MCw1Ni45MjMgTDM3LjY5Miw1NiBMNDAsNTUuMDc3IFogTTUxLDQ4LjA3NyBMNTMuMzA4LDQ5IEw1MSw0OS45MjMgTDQ4LjY5Miw0OSBMNTEsNDguMDc3IFogTTU2LjM3MSw0OC4wNzEgTDUxLjM3MSw0Ni4wNzEgQzUxLjEzMyw0NS45NzcgNTAuODY3LDQ1Ljk3NyA1MC42MjksNDYuMDcxIEw0NS42MjksNDguMDcxIEM0NS4yNDksNDguMjI0IDQ1LDQ4LjU5MSA0NSw0OSBMNDUsNTQuOTIzIEw0MC4zNzEsNTMuMDcxIEM0MC4xMzMsNTIuOTc3IDM5Ljg2Nyw1Mi45NzcgMzkuNjI5LDUzLjA3MSBMMzUsNTQuOTIzIEwzNSw0OSBDMzUsNDguNTkxIDM0Ljc1MSw0OC4yMjQgMzQuMzcxLDQ4LjA3MSBMMjkuMzcxLDQ2LjA3MSBDMjkuMTMzLDQ1Ljk3NyAyOC44NjcsNDUuOTc3IDI4LjYyOSw0Ni4wNzEgTDIzLjYyOSw0OC4wNzEgQzIzLjI0OSw0OC4yMjQgMjMsNDguNTkxIDIzLDQ5IEwyMyw1NiBDMjMsNTYuNDA5IDIzLjI0OSw1Ni43NzYgMjMuNjI5LDU2LjkyOSBMMjguNjI5LDU4LjkyOSBDMjguNzQ4LDU4Ljk3NiAyOC44NzQsNTkgMjksNTkgQzI5LjEyNiw1OSAyOS4yNTIsNTguOTc2IDI5LjM3MSw1OC45MjkgTDM0LDU3LjA3NyBMMzQsNjMgQzM0LDYzLjQwOSAzNC4yNDksNjMuNzc2IDM0LjYyOSw2My45MjkgTDM5LjYyOSw2NS45MjkgQzM5Ljc0OCw2NS45NzYgMzkuODc0LDY2IDQwLDY2IEM0MC4xMjYsNjYgNDAuMjUyLDY1Ljk3NiA0MC4zNzEsNjUuOTI5IEw0NS4zNzEsNjMuOTI5IEM0NS43NTEsNjMuNzc2IDQ2LDYzLjQwOSA0Niw2MyBMNDYsNTcuMDc3IEw1MC42MjksNTguOTI5IEM1MC43NDgsNTguOTc2IDUwLjg3NCw1OSA1MSw1OSBDNTEuMTI2LDU5IDUxLjI1Miw1OC45NzYgNTEuMzcxLDU4LjkyOSBMNTYuMzcxLDU2LjkyOSBDNTYuNzUxLDU2Ljc3NiA1Nyw1Ni40MDkgNTcsNTYgTDU3LDQ5IEM1Nyw0OC41OTEgNTYuNzUxLDQ4LjIyNCA1Ni4zNzEsNDguMDcxIEw1Ni4zNzEsNDguMDcxIFogTTY1LDM1LjkzOCBDNjUsNDEuNzgzIDUyLjExOSw0NC45MzggNDAsNDQuOTM4IEMyNy44ODEsNDQuOTM4IDE1LDQxLjc4MyAxNSwzNS45MzggQzE1LDMzLjE0NyAxOC4wOTUsMzAuNjkgMjMuNzE1LDI5LjAxOSBMMjQuMjg1LDMwLjkzNiBDMTkuNzkxLDMyLjI3MiAxNywzNC4xODkgMTcsMzUuOTM4IEMxNywzOS4yNDkgMjYuNDQ1LDQyLjkzOCA0MCw0Mi45MzggQzUzLjU1NSw0Mi45MzggNjMsMzkuMjQ5IDYzLDM1LjkzOCBDNjMsMzQuMTg5IDYwLjIwOSwzMi4yNzIgNTUuNzE1LDMwLjkzNiBMNTYuMjg1LDI5LjAxOSBDNjEuOTA1LDMwLjY5IDY1LDMzLjE0NyA2NSwzNS45MzggTDY1LDM1LjkzOCBaIE00MCwxNy4wNzEgTDUwLjIxNCwyMSBMNDAsMjQuOTI5IEwyOS43ODYsMjEgTDQwLDE3LjA3MSBaIE01MC41OCwzNi44NDIgQzQ4LjY5NCwzNy42ODYgNDUuNTI4LDM4LjY2OSA0MSwzOC44MDEgTDQxLDI2LjY4NyBMNTIsMjIuNDU3IEw1MiwzNC42NDggQzUyLDM1LjU5OSA1MS40NDQsMzYuNDYgNTAuNTgsMzYuODQyIEw1MC41OCwzNi44NDIgWiBNMjgsMzQuNjQ4IEwyOCwyMi40NTcgTDM5LDI2LjY4NyBMMzksMzguODAxIEMzNC40NzIsMzguNjY5IDMxLjMwNiwzNy42ODYgMjkuNDE2LDM2Ljg0IEMyOC41NTYsMzYuNDYgMjgsMzUuNTk5IDI4LDM0LjY0OCBMMjgsMzQuNjQ4IFogTTI4LjYwNCwzOC42NjcgQzMwLjgwNSwzOS42NTIgMzQuNTY5LDQwLjgyNyA0MCw0MC44MjcgQzQ1LjQzMSw0MC44MjcgNDkuMTk1LDM5LjY1MiA1MS4zOTMsMzguNjY5IEM1Mi45NzcsMzcuOTY4IDU0LDM2LjM5IDU0LDM0LjY0OCBMNTQsMjEgQzU0LDIwLjU4NiA1My43NDUsMjAuMjE1IDUzLjM1OSwyMC4wNjYgTDQwLjM1OSwxNS4wNjYgQzQwLjEyNywxNC45NzggMzkuODczLDE0Ljk3OCAzOS42NDEsMTUuMDY2IEwyNi42NDEsMjAuMDY2IEMyNi4yNTUsMjAuMjE1IDI2LDIwLjU4NiAyNiwyMSBMMjYsMzQuNjQ4IEMyNiwzNi4zOSAyNy4wMjMsMzcuOTY4IDI4LjYwNCwzOC42NjcgTDI4LjYwNCwzOC42NjcgWiIgaWQ9IkFXUy1GYXJnYXRlX0ljb25fNjRfU3F1aWQiIGZpbGw9IiNGRkZGRkYiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="334" y="290" width="48" height="48"/>
+          <text x="391" y="305" class="tiny muted">JOB FARGATE · TEMPORAL</text>
+          <text x="391" y="332" class="body">Bootstrap SQL / IAM</text>
+        </g>
+
+        <g>
+          <rect class="node" x="319" y="374" width="189" height="150" rx="15"/>
+          <image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iODBweCIgaGVpZ2h0PSI4MHB4IiB2aWV3Qm94PSIwIDAgODAgODAiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9FbGFzdGljLUxvYWQtQmFsYW5jaW5nXzY0PC90aXRsZT4KICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS82NC9BcmNoX0VsYXN0aWMtTG9hZC1CYWxhbmNpbmdfNjQiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS1CRy82NC9OZXR3b3JraW5nLUNvbnRlbnQtRGVsaXZlcnkiIGZpbGw9IiM4QzRGRkYiPgogICAgICAgICAgICA8cmVjdCBpZD0iUmVjdGFuZ2xlIiB4PSIwIiB5PSIwIiB3aWR0aD0iODAiIGhlaWdodD0iODAiPjwvcmVjdD4KICAgICAgICA8L2c+CiAgICAgICAgPHBhdGggZD0iTTMwLDUzIEMyMi44MzIsNTMgMTcsNDcuMTY4IDE3LDQwIEMxNywzMi44MzIgMjIuODMyLDI3IDMwLDI3IEMzNy4xNjgsMjcgNDMsMzIuODMyIDQzLDQwIEM0Myw0Ny4xNjggMzcuMTY4LDUzIDMwLDUzIE02MCw1OSBDNjAsNjEuMjA2IDU4LjIwNiw2MyA1Niw2MyBDNTMuNzk0LDYzIDUyLDYxLjIwNiA1Miw1OSBDNTIsNTYuNzk0IDUzLjc5NCw1NSA1Niw1NSBDNTguMjA2LDU1IDYwLDU2Ljc5NCA2MCw1OSBNNTYsMTcgQzU4LjIwNiwxNyA2MCwxOC43OTQgNjAsMjEgQzYwLDIzLjIwNiA1OC4yMDYsMjUgNTYsMjUgQzUzLjc5NCwyNSA1MiwyMy4yMDYgNTIsMjEgQzUyLDE4Ljc5NCA1My43OTQsMTcgNTYsMTcgTTU5LDM2IEM2MS4yMDYsMzYgNjMsMzcuNzk0IDYzLDQwIEM2Myw0Mi4yMDYgNjEuMjA2LDQ0IDU5LDQ0IEM1Ni43OTQsNDQgNTUsNDIuMjA2IDU1LDQwIEM1NSwzNy43OTQgNTYuNzk0LDM2IDU5LDM2IE00NC45NDksNDEgTDUzLjA5LDQxIEM1My41NjgsNDMuODMzIDU2LjAzMyw0NiA1OSw0NiBDNjIuMzA5LDQ2IDY1LDQzLjMwOSA2NSw0MCBDNjUsMzYuNjkxIDYyLjMwOSwzNCA1OSwzNCBDNTYuMDMzLDM0IDUzLjU2OCwzNi4xNjcgNTMuMDksMzkgTDQ0Ljk0OSwzOSBDNDQuODIzLDM3LjA5OSA0NC4zNDQsMzUuMjk3IDQzLjU3MiwzMy42NTQgTDUyLjQ0NiwyNS44MjMgQzUzLjQ0MiwyNi41NTkgNTQuNjY5LDI3IDU2LDI3IEM1OS4zMDksMjcgNjIsMjQuMzA5IDYyLDIxIEM2MiwxNy42OTEgNTkuMzA5LDE1IDU2LDE1IEM1Mi42OTEsMTUgNTAsMTcuNjkxIDUwLDIxIEM1MCwyMi4yNTYgNTAuMzg5LDIzLjQyMSA1MS4wNTEsMjQuMzg2IEw0Mi41ODEsMzEuODU5IEMzOS45MDQsMjcuNzM4IDM1LjI3MSwyNSAzMCwyNSBDMjEuNzI5LDI1IDE1LDMxLjcyOSAxNSw0MCBDMTUsNDguMjcxIDIxLjcyOSw1NSAzMCw1NSBDMzUuMjcxLDU1IDM5LjkwNCw1Mi4yNjIgNDIuNTgxLDQ4LjE0MSBMNTEuMDUxLDU1LjYxNCBDNTAuMzg5LDU2LjU3OSA1MCw1Ny43NDQgNTAsNTkgQzUwLDYyLjMwOSA1Mi42OTEsNjUgNTYsNjUgQzU5LjMwOSw2NSA2Miw2Mi4zMDkgNjIsNTkgQzYyLDU1LjY5MSA1OS4zMDksNTMgNTYsNTMgQzU0LjY2OSw1MyA1My40NDIsNTMuNDQxIDUyLjQ0Niw1NC4xNzcgTDQzLjU3Miw0Ni4zNDYgQzQ0LjM0NCw0NC43MDMgNDQuODIzLDQyLjkwMSA0NC45NDksNDEiIGlkPSJFbGFzdGljLUxvYWQtQmFsYW5jaW5nX0ljb25fNjRfU3F1aWQiIGZpbGw9IiNGRkZGRkYiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="338" y="394" width="57" height="57"/>
+          <text x="402" y="414" class="tiny muted">INTERNET FACING</text>
+          <text x="338" y="479" class="head">ALB público</text>
+          <text x="338" y="501" class="small muted">Listener HTTP :80</text>
+        </g>
+
+        <g>
+          <rect class="node" x="623" y="270" width="280" height="156" rx="15"/>
+          <image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iODBweCIgaGVpZ2h0PSI4MHB4IiB2aWV3Qm94PSIwIDAgODAgODAiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BV1MtRmFyZ2F0ZV82NDwvdGl0bGU+CiAgICA8ZyBpZD0iSWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BV1MtRmFyZ2F0ZV82NCIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjEiIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+CiAgICAgICAgPGcgaWQ9Ikljb24tQXJjaGl0ZWN0dXJlLUJHLzY0L0NvbXB1dGUiIGZpbGw9IiNFRDcxMDAiPgogICAgICAgICAgICA8cmVjdCBpZD0iUmVjdGFuZ2xlIiB4PSIwIiB5PSIwIiB3aWR0aD0iODAiIGhlaWdodD0iODAiPjwvcmVjdD4KICAgICAgICA8L2c+CiAgICAgICAgPHBhdGggZD0iTTUyLDU2LjUyMyBMNTIsNTEuNjc3IEw1NSw1MC40NzcgTDU1LDU1LjMyMyBMNTIsNTYuNTIzIFogTTQ3LDUwLjQ3NyBMNTAsNTEuNjc3IEw1MCw1Ni41MjMgTDQ3LDU1LjMyMyBMNDcsNTAuNDc3IFogTTQxLDYzLjUyMyBMNDEsNTguNjc3IEw0NCw1Ny40NzcgTDQ0LDYyLjMyMyBMNDEsNjMuNTIzIFogTTM2LDU3LjQ3NyBMMzksNTguNjc3IEwzOSw2My41MjMgTDM2LDYyLjMyMyBMMzYsNTcuNDc3IFogTTMwLDU2LjUyMyBMMzAsNTEuNjc3IEwzMyw1MC40NzcgTDMzLDU1LjMyMyBMMzAsNTYuNTIzIFogTTI1LDUwLjQ3NyBMMjgsNTEuNjc3IEwyOCw1Ni41MjMgTDI1LDU1LjMyMyBMMjUsNTAuNDc3IFogTTI5LDQ4LjA3NyBMMzEuMzA4LDQ5IEwyOSw0OS45MjMgTDI2LjY5Miw0OSBMMjksNDguMDc3IFogTTQwLDU1LjA3NyBMNDIuMzA4LDU2IEw0MCw1Ni45MjMgTDM3LjY5Miw1NiBMNDAsNTUuMDc3IFogTTUxLDQ4LjA3NyBMNTMuMzA4LDQ5IEw1MSw0OS45MjMgTDQ4LjY5Miw0OSBMNTEsNDguMDc3IFogTTU2LjM3MSw0OC4wNzEgTDUxLjM3MSw0Ni4wNzEgQzUxLjEzMyw0NS45NzcgNTAuODY3LDQ1Ljk3NyA1MC42MjksNDYuMDcxIEw0NS42MjksNDguMDcxIEM0NS4yNDksNDguMjI0IDQ1LDQ4LjU5MSA0NSw0OSBMNDUsNTQuOTIzIEw0MC4zNzEsNTMuMDcxIEM0MC4xMzMsNTIuOTc3IDM5Ljg2Nyw1Mi45NzcgMzkuNjI5LDUzLjA3MSBMMzUsNTQuOTIzIEwzNSw0OSBDMzUsNDguNTkxIDM0Ljc1MSw0OC4yMjQgMzQuMzcxLDQ4LjA3MSBMMjkuMzcxLDQ2LjA3MSBDMjkuMTMzLDQ1Ljk3NyAyOC44NjcsNDUuOTc3IDI4LjYyOSw0Ni4wNzEgTDIzLjYyOSw0OC4wNzEgQzIzLjI0OSw0OC4yMjQgMjMsNDguNTkxIDIzLDQ5IEwyMyw1NiBDMjMsNTYuNDA5IDIzLjI0OSw1Ni43NzYgMjMuNjI5LDU2LjkyOSBMMjguNjI5LDU4LjkyOSBDMjguNzQ4LDU4Ljk3NiAyOC44NzQsNTkgMjksNTkgQzI5LjEyNiw1OSAyOS4yNTIsNTguOTc2IDI5LjM3MSw1OC45MjkgTDM0LDU3LjA3NyBMMzQsNjMgQzM0LDYzLjQwOSAzNC4yNDksNjMuNzc2IDM0LjYyOSw2My45MjkgTDM5LjYyOSw2NS45MjkgQzM5Ljc0OCw2NS45NzYgMzkuODc0LDY2IDQwLDY2IEM0MC4xMjYsNjYgNDAuMjUyLDY1Ljk3NiA0MC4zNzEsNjUuOTI5IEw0NS4zNzEsNjMuOTI5IEM0NS43NTEsNjMuNzc2IDQ2LDYzLjQwOSA0Niw2MyBMNDYsNTcuMDc3IEw1MC42MjksNTguOTI5IEM1MC43NDgsNTguOTc2IDUwLjg3NCw1OSA1MSw1OSBDNTEuMTI2LDU5IDUxLjI1Miw1OC45NzYgNTEuMzcxLDU4LjkyOSBMNTYuMzcxLDU2LjkyOSBDNTYuNzUxLDU2Ljc3NiA1Nyw1Ni40MDkgNTcsNTYgTDU3LDQ5IEM1Nyw0OC41OTEgNTYuNzUxLDQ4LjIyNCA1Ni4zNzEsNDguMDcxIEw1Ni4zNzEsNDguMDcxIFogTTY1LDM1LjkzOCBDNjUsNDEuNzgzIDUyLjExOSw0NC45MzggNDAsNDQuOTM4IEMyNy44ODEsNDQuOTM4IDE1LDQxLjc4MyAxNSwzNS45MzggQzE1LDMzLjE0NyAxOC4wOTUsMzAuNjkgMjMuNzE1LDI5LjAxOSBMMjQuMjg1LDMwLjkzNiBDMTkuNzkxLDMyLjI3MiAxNywzNC4xODkgMTcsMzUuOTM4IEMxNywzOS4yNDkgMjYuNDQ1LDQyLjkzOCA0MCw0Mi45MzggQzUzLjU1NSw0Mi45MzggNjMsMzkuMjQ5IDYzLDM1LjkzOCBDNjMsMzQuMTg5IDYwLjIwOSwzMi4yNzIgNTUuNzE1LDMwLjkzNiBMNTYuMjg1LDI5LjAxOSBDNjEuOTA1LDMwLjY5IDY1LDMzLjE0NyA2NSwzNS45MzggTDY1LDM1LjkzOCBaIE00MCwxNy4wNzEgTDUwLjIxNCwyMSBMNDAsMjQuOTI5IEwyOS43ODYsMjEgTDQwLDE3LjA3MSBaIE01MC41OCwzNi44NDIgQzQ4LjY5NCwzNy42ODYgNDUuNTI4LDM4LjY2OSA0MSwzOC44MDEgTDQxLDI2LjY4NyBMNTIsMjIuNDU3IEw1MiwzNC42NDggQzUyLDM1LjU5OSA1MS40NDQsMzYuNDYgNTAuNTgsMzYuODQyIEw1MC41OCwzNi44NDIgWiBNMjgsMzQuNjQ4IEwyOCwyMi40NTcgTDM5LDI2LjY4NyBMMzksMzguODAxIEMzNC40NzIsMzguNjY5IDMxLjMwNiwzNy42ODYgMjkuNDE2LDM2Ljg0IEMyOC41NTYsMzYuNDYgMjgsMzUuNTk5IDI4LDM0LjY0OCBMMjgsMzQuNjQ4IFogTTI4LjYwNCwzOC42NjcgQzMwLjgwNSwzOS42NTIgMzQuNTY5LDQwLjgyNyA0MCw0MC44MjcgQzQ1LjQzMSw0MC44MjcgNDkuMTk1LDM5LjY1MiA1MS4zOTMsMzguNjY5IEM1Mi45NzcsMzcuOTY4IDU0LDM2LjM5IDU0LDM0LjY0OCBMNTQsMjEgQzU0LDIwLjU4NiA1My43NDUsMjAuMjE1IDUzLjM1OSwyMC4wNjYgTDQwLjM1OSwxNS4wNjYgQzQwLjEyNywxNC45NzggMzkuODczLDE0Ljk3OCAzOS42NDEsMTUuMDY2IEwyNi42NDEsMjAuMDY2IEMyNi4yNTUsMjAuMjE1IDI2LDIwLjU4NiAyNiwyMSBMMjYsMzQuNjQ4IEMyNiwzNi4zOSAyNy4wMjMsMzcuOTY4IDI4LjYwNCwzOC42NjcgTDI4LjYwNCwzOC42NjcgWiIgaWQ9IkFXUy1GYXJnYXRlX0ljb25fNjRfU3F1aWQiIGZpbGw9IiNGRkZGRkYiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="644" y="293" width="60" height="60"/>
+          <text x="718" y="311" class="tiny muted">ECS FARGATE · 1 TAREA</text>
+          <text x="644" y="378" class="head">Frontend · Nginx</text>
+          <text x="644" y="404" class="small muted">Estáticos :80 · SG solo ALB</text>
+        </g>
+
+        <g>
+          <rect class="node" x="623" y="506" width="280" height="169" rx="15"/>
+          <image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iODBweCIgaGVpZ2h0PSI4MHB4IiB2aWV3Qm94PSIwIDAgODAgODAiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BV1MtRmFyZ2F0ZV82NDwvdGl0bGU+CiAgICA8ZyBpZD0iSWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BV1MtRmFyZ2F0ZV82NCIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjEiIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+CiAgICAgICAgPGcgaWQ9Ikljb24tQXJjaGl0ZWN0dXJlLUJHLzY0L0NvbXB1dGUiIGZpbGw9IiNFRDcxMDAiPgogICAgICAgICAgICA8cmVjdCBpZD0iUmVjdGFuZ2xlIiB4PSIwIiB5PSIwIiB3aWR0aD0iODAiIGhlaWdodD0iODAiPjwvcmVjdD4KICAgICAgICA8L2c+CiAgICAgICAgPHBhdGggZD0iTTUyLDU2LjUyMyBMNTIsNTEuNjc3IEw1NSw1MC40NzcgTDU1LDU1LjMyMyBMNTIsNTYuNTIzIFogTTQ3LDUwLjQ3NyBMNTAsNTEuNjc3IEw1MCw1Ni41MjMgTDQ3LDU1LjMyMyBMNDcsNTAuNDc3IFogTTQxLDYzLjUyMyBMNDEsNTguNjc3IEw0NCw1Ny40NzcgTDQ0LDYyLjMyMyBMNDEsNjMuNTIzIFogTTM2LDU3LjQ3NyBMMzksNTguNjc3IEwzOSw2My41MjMgTDM2LDYyLjMyMyBMMzYsNTcuNDc3IFogTTMwLDU2LjUyMyBMMzAsNTEuNjc3IEwzMyw1MC40NzcgTDMzLDU1LjMyMyBMMzAsNTYuNTIzIFogTTI1LDUwLjQ3NyBMMjgsNTEuNjc3IEwyOCw1Ni41MjMgTDI1LDU1LjMyMyBMMjUsNTAuNDc3IFogTTI5LDQ4LjA3NyBMMzEuMzA4LDQ5IEwyOSw0OS45MjMgTDI2LjY5Miw0OSBMMjksNDguMDc3IFogTTQwLDU1LjA3NyBMNDIuMzA4LDU2IEw0MCw1Ni45MjMgTDM3LjY5Miw1NiBMNDAsNTUuMDc3IFogTTUxLDQ4LjA3NyBMNTMuMzA4LDQ5IEw1MSw0OS45MjMgTDQ4LjY5Miw0OSBMNTEsNDguMDc3IFogTTU2LjM3MSw0OC4wNzEgTDUxLjM3MSw0Ni4wNzEgQzUxLjEzMyw0NS45NzcgNTAuODY3LDQ1Ljk3NyA1MC42MjksNDYuMDcxIEw0NS42MjksNDguMDcxIEM0NS4yNDksNDguMjI0IDQ1LDQ4LjU5MSA0NSw0OSBMNDUsNTQuOTIzIEw0MC4zNzEsNTMuMDcxIEM0MC4xMzMsNTIuOTc3IDM5Ljg2Nyw1Mi45NzcgMzkuNjI5LDUzLjA3MSBMMzUsNTQuOTIzIEwzNSw0OSBDMzUsNDguNTkxIDM0Ljc1MSw0OC4yMjQgMzQuMzcxLDQ4LjA3MSBMMjkuMzcxLDQ2LjA3MSBDMjkuMTMzLDQ1Ljk3NyAyOC44NjcsNDUuOTc3IDI4LjYyOSw0Ni4wNzEgTDIzLjYyOSw0OC4wNzEgQzIzLjI0OSw0OC4yMjQgMjMsNDguNTkxIDIzLDQ5IEwyMyw1NiBDMjMsNTYuNDA5IDIzLjI0OSw1Ni43NzYgMjMuNjI5LDU2LjkyOSBMMjguNjI5LDU4LjkyOSBDMjguNzQ4LDU4Ljk3NiAyOC44NzQsNTkgMjksNTkgQzI5LjEyNiw1OSAyOS4yNTIsNTguOTc2IDI5LjM3MSw1OC45MjkgTDM0LDU3LjA3NyBMMzQsNjMgQzM0LDYzLjQwOSAzNC4yNDksNjMuNzc2IDM0LjYyOSw2My45MjkgTDM5LjYyOSw2NS45MjkgQzM5Ljc0OCw2NS45NzYgMzkuODc0LDY2IDQwLDY2IEM0MC4xMjYsNjYgNDAuMjUyLDY1Ljk3NiA0MC4zNzEsNjUuOTI5IEw0NS4zNzEsNjMuOTI5IEM0NS43NTEsNjMuNzc2IDQ2LDYzLjQwOSA0Niw2MyBMNDYsNTcuMDc3IEw1MC42MjksNTguOTI5IEM1MC43NDgsNTguOTc2IDUwLjg3NCw1OSA1MSw1OSBDNTEuMTI2LDU5IDUxLjI1Miw1OC45NzYgNTEuMzcxLDU4LjkyOSBMNTYuMzcxLDU2LjkyOSBDNTYuNzUxLDU2Ljc3NiA1Nyw1Ni40MDkgNTcsNTYgTDU3LDQ5IEM1Nyw0OC41OTEgNTYuNzUxLDQ4LjIyNCA1Ni4zNzEsNDguMDcxIEw1Ni4zNzEsNDguMDcxIFogTTY1LDM1LjkzOCBDNjUsNDEuNzgzIDUyLjExOSw0NC45MzggNDAsNDQuOTM4IEMyNy44ODEsNDQuOTM4IDE1LDQxLjc4MyAxNSwzNS45MzggQzE1LDMzLjE0NyAxOC4wOTUsMzAuNjkgMjMuNzE1LDI5LjAxOSBMMjQuMjg1LDMwLjkzNiBDMTkuNzkxLDMyLjI3MiAxNywzNC4xODkgMTcsMzUuOTM4IEMxNywzOS4yNDkgMjYuNDQ1LDQyLjkzOCA0MCw0Mi45MzggQzUzLjU1NSw0Mi45MzggNjMsMzkuMjQ5IDYzLDM1LjkzOCBDNjMsMzQuMTg5IDYwLjIwOSwzMi4yNzIgNTUuNzE1LDMwLjkzNiBMNTYuMjg1LDI5LjAxOSBDNjEuOTA1LDMwLjY5IDY1LDMzLjE0NyA2NSwzNS45MzggTDY1LDM1LjkzOCBaIE00MCwxNy4wNzEgTDUwLjIxNCwyMSBMNDAsMjQuOTI5IEwyOS43ODYsMjEgTDQwLDE3LjA3MSBaIE01MC41OCwzNi44NDIgQzQ4LjY5NCwzNy42ODYgNDUuNTI4LDM4LjY2OSA0MSwzOC44MDEgTDQxLDI2LjY4NyBMNTIsMjIuNDU3IEw1MiwzNC42NDggQzUyLDM1LjU5OSA1MS40NDQsMzYuNDYgNTAuNTgsMzYuODQyIEw1MC41OCwzNi44NDIgWiBNMjgsMzQuNjQ4IEwyOCwyMi40NTcgTDM5LDI2LjY4NyBMMzksMzguODAxIEMzNC40NzIsMzguNjY5IDMxLjMwNiwzNy42ODYgMjkuNDE2LDM2Ljg0IEMyOC41NTYsMzYuNDYgMjgsMzUuNTk5IDI4LDM0LjY0OCBMMjgsMzQuNjQ4IFogTTI4LjYwNCwzOC42NjcgQzMwLjgwNSwzOS42NTIgMzQuNTY5LDQwLjgyNyA0MCw0MC44MjcgQzQ1LjQzMSw0MC44MjcgNDkuMTk1LDM5LjY1MiA1MS4zOTMsMzguNjY5IEM1Mi45NzcsMzcuOTY4IDU0LDM2LjM5IDU0LDM0LjY0OCBMNTQsMjEgQzU0LDIwLjU4NiA1My43NDUsMjAuMjE1IDUzLjM1OSwyMC4wNjYgTDQwLjM1OSwxNS4wNjYgQzQwLjEyNywxNC45NzggMzkuODczLDE0Ljk3OCAzOS42NDEsMTUuMDY2IEwyNi42NDEsMjAuMDY2IEMyNi4yNTUsMjAuMjE1IDI2LDIwLjU4NiAyNiwyMSBMMjYsMzQuNjQ4IEMyNiwzNi4zOSAyNy4wMjMsMzcuOTY4IDI4LjYwNCwzOC42NjcgTDI4LjYwNCwzOC42NjcgWiIgaWQ9IkFXUy1GYXJnYXRlX0ljb25fNjRfU3F1aWQiIGZpbGw9IiNGRkZGRkYiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="644" y="527" width="60" height="60"/>
+          <image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iODBweCIgaGVpZ2h0PSI4MHB4IiB2aWV3Qm94PSIwIDAgODAgODAiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BV1MtSWRlbnRpdHktYW5kLUFjY2Vzcy1NYW5hZ2VtZW50XzY0PC90aXRsZT4KICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS82NC9BcmNoX0FXUy1JZGVudGl0eS1hbmQtQWNjZXNzLU1hbmFnZW1lbnRfNjQiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS1CRy82NC9TZWN1cml0eS1JZGVudGl0eS1Db21wbGlhbmNlIiBmaWxsPSIjREQzNDRDIj4KICAgICAgICAgICAgPHJlY3QgaWQ9IlJlY3RhbmdsZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjgwIiBoZWlnaHQ9IjgwIj48L3JlY3Q+CiAgICAgICAgPC9nPgogICAgICAgIDxwYXRoIGQ9Ik0xNCw1OSBMNjYsNTkgTDY2LDIxIEwxNCwyMSBMMTQsNTkgWiBNNjgsMjAgTDY4LDYwIEM2OCw2MC41NTIgNjcuNTUzLDYxIDY3LDYxIEwxMyw2MSBDMTIuNDQ3LDYxIDEyLDYwLjU1MiAxMiw2MCBMMTIsMjAgQzEyLDE5LjQ0OCAxMi40NDcsMTkgMTMsMTkgTDY3LDE5IEM2Ny41NTMsMTkgNjgsMTkuNDQ4IDY4LDIwIEw2OCwyMCBaIE00NCw0OCBMNTksNDggTDU5LDQ2IEw0NCw0NiBMNDQsNDggWiBNNTcsNDIgTDYyLDQyIEw2Miw0MCBMNTcsNDAgTDU3LDQyIFogTTQ0LDQyIEw1Miw0MiBMNTIsNDAgTDQ0LDQwIEw0NCw0MiBaIE0yOSw0NiBDMjksNDUuNDQ5IDI4LjU1Miw0NSAyOCw0NSBDMjcuNDQ4LDQ1IDI3LDQ1LjQ0OSAyNyw0NiBDMjcsNDYuNTUxIDI3LjQ0OCw0NyAyOCw0NyBDMjguNTUyLDQ3IDI5LDQ2LjU1MSAyOSw0NiBMMjksNDYgWiBNMzEsNDYgQzMxLDQ3LjMwMiAzMC4xNjEsNDguNDAxIDI5LDQ4LjgxNiBMMjksNTEgTDI3LDUxIEwyNyw0OC44MTUgQzI1LjgzOSw0OC40MDEgMjUsNDcuMzAyIDI1LDQ2IEMyNSw0NC4zNDYgMjYuMzQ2LDQzIDI4LDQzIEMyOS42NTQsNDMgMzEsNDQuMzQ2IDMxLDQ2IEwzMSw0NiBaIE0xOSw1My45OTMgTDM2Ljk5NCw1NCBMMzYuOTk2LDUwIEwzMyw1MCBMMzMsNDggTDM2Ljk5Niw0OCBMMzYuOTk4LDQ1IEwzMyw0NSBMMzMsNDMgTDM2Ljk5OSw0MyBMMzcsNDAuMDA3IEwxOS4wMDYsNDAgTDE5LDUzLjk5MyBaIE0yMiwzOC4wMDEgTDM0LDM4LjAwNiBMMzQsMzEgQzM0LjAwMSwyOC42OTcgMzEuMTk3LDI2LjY3NyAyOCwyNi42NzUgTDI3Ljk5NiwyNi42NzUgQzI0LjgwNCwyNi42NzUgMjIuMDA0LDI4LjY5NiAyMi4wMDIsMzEgTDIyLDM4LjAwMSBaIE0xNyw1NC45OTIgTDE3LjAwNiwzOSBDMTcuMDA2LDM4LjczNCAxNy4xMTEsMzguNDggMTcuMjk5LDM4LjI5MiBDMTcuNDg2LDM4LjEwNSAxNy43NDEsMzggMTguMDA2LDM4IEwyMCwzOC4wMDEgTDIwLjAwMiwzMSBDMjAuMDA0LDI3LjUxMiAyMy41OSwyNC42NzUgMjcuOTk2LDI0LjY3NSBMMjgsMjQuNjc1IEMzMi40MTIsMjQuNjc3IDM2LjAwMSwyNy41MTUgMzYsMzEgTDM2LDM4LjAwNyBMMzgsMzguMDA4IEMzOC41NTMsMzguMDA4IDM5LDM4LjQ1NiAzOSwzOS4wMDggTDM4Ljk5NCw1NSBDMzguOTk0LDU1LjI2NiAzOC44ODksNTUuNTIgMzguNzAxLDU1LjcwOCBDMzguNTE0LDU1Ljg5NSAzOC4yNTksNTYgMzcuOTk0LDU2IEwxOCw1NS45OTIgQzE3LjQ0Nyw1NS45OTIgMTcsNTUuNTQ0IDE3LDU0Ljk5MiBMMTcsNTQuOTkyIFogTTYwLDM2IEw2MiwzNiBMNjIsMzQgTDYwLDM0IEw2MCwzNiBaIE00NCwzNiBMNTUsMzYgTDU1LDM0IEw0NCwzNCBMNDQsMzYgWiIgaWQ9IkFXUy1JZGVudGl0eS1hbmQtQWNjZXNzLU1hbmFnZW1lbnRfSWNvbl82NF9TcXVpZCIgZmlsbD0iI0ZGRkZGRiI+PC9wYXRoPgogICAgPC9nPgo8L3N2Zz4=" x="844" y="525" width="39" height="39"/>
+          <text x="718" y="546" class="tiny muted">ECS FARGATE · 1 TAREA</text>
+          <text x="644" y="609" class="head">Backend · FastAPI</text>
+          <text x="644" y="634" class="small muted">Rol IAM: rds-db:connect</text>
+          <text x="644" y="656" class="small muted">API :8000 · sin contraseña</text>
+        </g>
+
+        <g>
+          <rect class="node" x="986" y="362" width="246" height="176" rx="15"/>
+          <image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iODBweCIgaGVpZ2h0PSI4MHB4IiB2aWV3Qm94PSIwIDAgODAgODAiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BbWF6b24tUkRTXzY0PC90aXRsZT4KICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS82NC9BcmNoX0FtYXpvbi1SRFNfNjQiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS1CRy82NC9EYXRhYmFzZSIgZmlsbD0iI0M5MjVEMSI+CiAgICAgICAgICAgIDxyZWN0IGlkPSJSZWN0YW5nbGUiIHg9IjAiIHk9IjAiIHdpZHRoPSI4MCIgaGVpZ2h0PSI4MCI+PC9yZWN0PgogICAgICAgIDwvZz4KICAgICAgICA8cGF0aCBkPSJNMTUuNDE0LDE0IEwyNC43MDcsMjMuMjkzIEwyMy4yOTMsMjQuNzA3IEwxNCwxNS40MTQgTDE0LDIzIEwxMiwyMyBMMTIsMTMgQzEyLDEyLjQ0OCAxMi40NDcsMTIgMTMsMTIgTDIzLDEyIEwyMywxNCBMMTUuNDE0LDE0IFogTTY4LDEzIEw2OCwyMyBMNjYsMjMgTDY2LDE1LjQxNCBMNTYuNzA3LDI0LjcwNyBMNTUuMjkzLDIzLjI5MyBMNjQuNTg2LDE0IEw1NywxNCBMNTcsMTIgTDY3LDEyIEM2Ny41NTMsMTIgNjgsMTIuNDQ4IDY4LDEzIEw2OCwxMyBaIE02Niw1NyBMNjgsNTcgTDY4LDY3IEM2OCw2Ny41NTIgNjcuNTUzLDY4IDY3LDY4IEw1Nyw2OCBMNTcsNjYgTDY0LjU4Niw2NiBMNTUuMjkzLDU2LjcwNyBMNTYuNzA3LDU1LjI5MyBMNjYsNjQuNTg2IEw2Niw1NyBaIE02NS41LDM5LjIxMyBDNjUuNSwzNS44OTQgNjEuNjY4LDMyLjYxNSA1NS4yNSwzMC40NDIgTDU1Ljg5MSwyOC41NDggQzYzLjI2OCwzMS4wNDUgNjcuNSwzNC45MzIgNjcuNSwzOS4yMTMgQzY3LjUsNDMuNDk1IDYzLjI2OCw0Ny4zODMgNTUuODksNDkuODc5IEw1NS4yNDksNDcuOTg0IEM2MS42NjgsNDUuODEyIDY1LjUsNDIuNTM0IDY1LjUsMzkuMjEzIEw2NS41LDM5LjIxMyBaIE0xNC41NTYsMzkuMjEzIEMxNC41NTYsNDIuMzkzIDE4LjE0Myw0NS41ODUgMjQuMTUyLDQ3Ljc1MyBMMjMuNDczLDQ5LjYzNCBDMTYuNTM1LDQ3LjEzMSAxMi41NTYsNDMuMzMzIDEyLjU1NiwzOS4yMTMgQzEyLjU1NiwzNS4wOTQgMTYuNTM1LDMxLjI5NiAyMy40NzMsMjguNzkyIEwyNC4xNTIsMzAuNjczIEMxOC4xNDMsMzIuODQyIDE0LjU1NiwzNi4wMzQgMTQuNTU2LDM5LjIxMyBMMTQuNTU2LDM5LjIxMyBaIE0yNC43MDcsNTYuNzA3IEwxNS40MTQsNjYgTDIzLDY2IEwyMyw2OCBMMTMsNjggQzEyLjQ0Nyw2OCAxMiw2Ny41NTIgMTIsNjcgTDEyLDU3IEwxNCw1NyBMMTQsNjQuNTg2IEwyMy4yOTMsNTUuMjkzIEwyNC43MDcsNTYuNzA3IFogTTQwLDMxLjI4NiBDMzIuODU0LDMxLjI4NiAyOSwyOS40NCAyOSwyOC42ODYgQzI5LDI3LjkzMSAzMi44NTQsMjYuMDg2IDQwLDI2LjA4NiBDNDcuMTQ1LDI2LjA4NiA1MSwyNy45MzEgNTEsMjguNjg2IEM1MSwyOS40NCA0Ny4xNDUsMzEuMjg2IDQwLDMxLjI4NiBMNDAsMzEuMjg2IFogTTQwLjAyOSwzOS4wMzEgQzMzLjE4NywzOS4wMzEgMjksMzcuMTYyIDI5LDM2LjE0NSBMMjksMzEuMjg0IEMzMS40NjMsMzIuNjQzIDM1LjgzMiwzMy4yODYgNDAsMzMuMjg2IEM0NC4xNjgsMzMuMjg2IDQ4LjUzNywzMi42NDMgNTEsMzEuMjg0IEw1MSwzNi4xNDUgQzUxLDM3LjE2MyA0Ni44MzUsMzkuMDMxIDQwLjAyOSwzOS4wMzEgTDQwLjAyOSwzOS4wMzEgWiBNNDAuMDI5LDQ2LjY2NyBDMzMuMTg3LDQ2LjY2NyAyOSw0NC43OTggMjksNDMuNzgxIEwyOSwzOC44NjIgQzMxLjQzMSw0MC4yOTEgMzUuNzQyLDQxLjAzMSA0MC4wMjksNDEuMDMxIEM0NC4yOTIsNDEuMDMxIDQ4LjU3OCw0MC4yOTIgNTEsMzguODY3IEw1MSw0My43ODEgQzUxLDQ0Ljc5OSA0Ni44MzUsNDYuNjY3IDQwLjAyOSw0Ni42NjcgTDQwLjAyOSw0Ni42NjcgWiBNNDAsNTMuNTE4IEMzMi44ODMsNTMuNTE4IDI5LDUxLjYwNSAyOSw1MC42MjIgTDI5LDQ2LjQ5OCBDMzEuNDMxLDQ3LjkyNyAzNS43NDIsNDguNjY3IDQwLjAyOSw0OC42NjcgQzQ0LjI5Miw0OC42NjcgNDguNTc4LDQ3LjkyOSA1MSw0Ni41MDMgTDUxLDUwLjYyMiBDNTEsNTEuNjA1IDQ3LjExNyw1My41MTggNDAsNTMuNTE4IEw0MCw1My41MTggWiBNNDAsMjQuMDg2IEMzMy43MzksMjQuMDg2IDI3LDI1LjUyNSAyNywyOC42ODYgTDI3LDUwLjYyMiBDMjcsNTMuODM2IDMzLjU0LDU1LjUxOCA0MCw1NS41MTggQzQ2LjQ2LDU1LjUxOCA1Myw1My44MzYgNTMsNTAuNjIyIEw1MywyOC42ODYgQzUzLDI1LjUyNSA0Ni4yNjEsMjQuMDg2IDQwLDI0LjA4NiBMNDAsMjQuMDg2IFoiIGlkPSJBbWF6b24tUkRTX0ljb25fNjRfU3F1aWQiIGZpbGw9IiNGRkZGRkYiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="1007" y="383" width="62" height="62"/>
+          <text x="1080" y="403" class="tiny muted">NO PÚBLICA</text>
+          <text x="1007" y="471" class="head">Amazon RDS</text>
+          <text x="1007" y="495" class="body">PostgreSQL 16</text>
+          <text x="1007" y="519" class="small muted">SG: solo backend :5432</text>
+        </g>
+
+        <g>
+          <rect class="node" x="1320" y="171" width="219" height="147" rx="15"/>
+          <image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iODBweCIgaGVpZ2h0PSI4MHB4IiB2aWV3Qm94PSIwIDAgODAgODAiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BbWF6b24tRWxhc3RpYy1Db250YWluZXItUmVnaXN0cnlfNjQ8L3RpdGxlPgogICAgPGcgaWQ9Ikljb24tQXJjaGl0ZWN0dXJlLzY0L0FyY2hfQW1hem9uLUVsYXN0aWMtQ29udGFpbmVyLVJlZ2lzdHJ5XzY0IiBzdHJva2U9Im5vbmUiIHN0cm9rZS13aWR0aD0iMSIgZmlsbD0ibm9uZSIgZmlsbC1ydWxlPSJldmVub2RkIj4KICAgICAgICA8ZyBpZD0iSWNvbi1BcmNoaXRlY3R1cmUtQkcvNjQvQ29tcHV0ZSIgZmlsbD0iI0VENzEwMCI+CiAgICAgICAgICAgIDxyZWN0IGlkPSJSZWN0YW5nbGUiIHg9IjAiIHk9IjAiIHdpZHRoPSI4MCIgaGVpZ2h0PSI4MCI+PC9yZWN0PgogICAgICAgIDwvZz4KICAgICAgICA8cGF0aCBkPSJNMzguNzg4MDc0MSwzNy41Nzc2OTQ1IEMzOC4yOTMzODQ1LDM3Ljg2NTUxMjUgMzcuOTg1NTc3NywzOC40MDAwMzE3IDM3Ljk4NTU3NzcsMzguOTczNjYyIEwzNy45ODU1Nzc3LDY2LjcxOTUxODYgTDE2Ljk5ODc0NTksNTQuOTg0MTY1NSBMMTYuOTk4NzQ1OSwyNy43MDc2NDI4IEw0MC41NTY5NjQzLDE0LjA1ODg1MTUgTDYxLjQ4NDgzMywyNC40MjgzMjI2IEwzOC43ODgwNzQxLDM3LjU3NzY5NDUgWiBNNjMuOTIwMzA0OSwyNC40MDIyNDg1IEM2My45MjAzMDQ5LDIzLjgyNzYxNTMgNjMuNjEzNDk3NCwyMy4yOTIwOTMzIDYzLjA1OTg0NDgsMjIuOTc1MTkyNyBMNDEuMzQ2NDY4OSwxMi4yMTQ2MDk5IEM0MC44NTA3Nzk5LDExLjkyODc5NzYgNDAuMjM1MTY2MiwxMS45Mjc3OTQ4IDM5Ljc0MDQ3NjYsMTIuMjE1NjEyOCBMMTUuODAyNDk2NSwyNi4wODQwMjgzIEMxNS4zMDc4MDY5LDI2LjM3MTg0NjMgMTUsMjYuOTA2MzY1NSAxNSwyNy40Nzk5OTU4IEwxNSw1NS4yMTU4MjM5IEMxNSw1NS43ODk0NTQyIDE1LjMwNzgwNjksNTYuMzIzOTczNCAxNS44MTc0ODcxLDU2LjYxOTgxNDIgTDM3LjU3MzgzNiw2OC43ODUzOTAxIEMzNy44MjE2ODA1LDY4LjkyODc5NzYgMzguMTAwNTA1Niw2OSAzOC4zNzgzMzEyLDY5IEMzOC42NTUxNTc1LDY5IDM4LjkzMzk4MjYsNjguOTI4Nzk3NiAzOS4xODA4Mjc3LDY4Ljc4NTM5MDEgQzM5LjY3NjUxNjcsNjguNDk4NTc0OSAzOS45ODQzMjM2LDY3Ljk2NDA1NTcgMzkuOTg0MzIzNiw2Ny4zODk0MjI2IEwzOS45ODQzMjM2LDM5LjIwMTMwOSBMNjMuMTE3ODA4NCwyNS43OTgyMTYgQzYzLjYxMzQ5NzQsMjUuNTExNDAwOCA2My45MjAzMDQ5LDI0Ljk3Njg4MTcgNjMuOTIwMzA0OSwyNC40MDIyNDg1IEw2My45MjAzMDQ5LDI0LjQwMjI0ODUgWiBNNjMuOTY5Mjc0Miw1NS4wNDczNDUxIEw0NC45ODExODgzLDY2LjY2MTM1MzMgTDQ0Ljk4MTE4ODMsNTYuMjYxNzk2NyBMNTQuODgxOTc2LDQ5Ljg3MjYzOCBMNTQuOTQ5OTMzNCw0OS40MjQzNjQgQzU0Ljk2NzkyMjEsNDkuMzA3MDMwNSA1NC45NzQ5MTc3LDQ5LjMwNzAzMDUgNTQuOTc0OTE3Nyw0OC43NjY0OTQyIEw1NS4wMDU4OTgzLDM2LjM2MDIzNDQgTDY0LjAwMDI1NDcsMzEuMTQ4NDIxOCBMNjMuOTY5Mjc0Miw1NS4wNDczNDUxIFogTTY1LjE5NjUwNDIsMjkuMDcxNTE5MSBDNjQuNjk5ODE1OCwyOC43ODE2OTUzIDY0LjA4NDIwMjEsMjguNzgyNjk4MiA2My41ODg1MTMxLDI5LjA3MTUxOTEgTDU0LjAxMzUyMDksMzQuNjE4MjgzNSBDNTMuNzEzNzA5LDM0Ljc4MTc0ODEgNTMuMDA4MTUxNywzNS4xNjU4Mzk4IDUzLjAwODE1MTcsMzUuOTU4MDkxNCBMNTIuOTc2MTcxOCw0OC43MTczNTQ2IEw0My44NTA4OTc1LDU0LjYwNjA5MSBDNDMuMzA2MjM5Miw1NC45MzEwMTQ1IDQyLjk4MjQ0MjQsNTUuNDQ1NDc2NiA0Mi45ODI0NDI0LDU1Ljk4OTAyMTQgTDQyLjk4MjQ0MjQsNjcuMzA4MTkxNyBDNDIuOTgyNDQyNCw2Ny44NzQ4MDIxIDQzLjI4NzI1MTEsNjguMzkxMjY5OSA0My43OTc5MzA3LDY4LjY4NzExMDcgQzQ0LjA2NDc2MzMsNjguODQwNTQ2OCA0NC4zNjE1NzcsNjguOTE4NzY5MSA0NC42NTczOTE0LDY4LjkxODc2OTEgQzQ0Ljk0ODIwOSw2OC45MTg3NjkxIDQ1LjIzOTAyNjUsNjguODQ0NTU4MiA0NS41MDE4NjE2LDY4LjY5MjEyNSBMNjUuMTY3NTIyMyw1Ni42NjM5Mzk2IEM2NS42NjIyMTE5LDU2LjM3NjEyMTYgNjUuOTY4MDIwMSw1NS44NDE2MDI0IDY1Ljk2ODAyMDEsNTUuMjcwOTgwNyBMNjYsMzAuNDY2NDgzNyBDNjYsMjkuODkyODUzNCA2NS42OTIxOTMxLDI5LjM1ODMzNDIgNjUuMTk2NTA0MiwyOS4wNzE1MTkxIEw2NS4xOTY1MDQyLDI5LjA3MTUxOTEgWiIgaWQ9IkFtYXpvbi1FbGFzdGljLUNvbnRhaW5lci1SZWdpc3RyeV9JY29uXzY0X1NxdWlkIiBmaWxsPSIjRkZGRkZGIj48L3BhdGg+CiAgICA8L2c+Cjwvc3ZnPg==" x="1340" y="192" width="55" height="55"/>
+          <text x="1340" y="271" class="head">Amazon ECR</text>
+          <text x="1340" y="294" class="small muted">Assets CDK · 2 imágenes</text>
+        </g>
+        <g>
+          <rect class="node" x="1320" y="365" width="219" height="150" rx="15"/>
+          <image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iODBweCIgaGVpZ2h0PSI4MHB4IiB2aWV3Qm94PSIwIDAgODAgODAiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BV1MtU2VjcmV0cy1NYW5hZ2VyXzY0PC90aXRsZT4KICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS82NC9BcmNoX0FXUy1TZWNyZXRzLU1hbmFnZXJfNjQiIHN0cm9rZT0ibm9uZSIgc3Ryb2tlLXdpZHRoPSIxIiBmaWxsPSJub25lIiBmaWxsLXJ1bGU9ImV2ZW5vZGQiPgogICAgICAgIDxnIGlkPSJJY29uLUFyY2hpdGVjdHVyZS1CRy82NC9TZWN1cml0eS1JZGVudGl0eS1Db21wbGlhbmNlIiBmaWxsPSIjREQzNDRDIj4KICAgICAgICAgICAgPHJlY3QgaWQ9IlJlY3RhbmdsZSIgeD0iMCIgeT0iMCIgd2lkdGg9IjgwIiBoZWlnaHQ9IjgwIj48L3JlY3Q+CiAgICAgICAgPC9nPgogICAgICAgIDxwYXRoIGQ9Ik0zOC43Niw0My4zNiBDMzguNzYsNDQuMDQ0IDM5LjMxNyw0NC42IDQwLDQ0LjYgQzQwLjY4NCw0NC42IDQxLjI0LDQ0LjA0NCA0MS4yNCw0My4zNiBDNDEuMjQsNDIuNjc2IDQwLjY4NCw0Mi4xMiA0MCw0Mi4xMiBDMzkuMzE3LDQyLjEyIDM4Ljc2LDQyLjY3NiAzOC43Niw0My4zNiBMMzguNzYsNDMuMzYgWiBNMzYuNzYsNDMuMzYgQzM2Ljc2LDQxLjU3MyAzOC4yMTMsNDAuMTIgNDAsNDAuMTIgQzQxLjc4Nyw0MC4xMiA0My4yNCw0MS41NzMgNDMuMjQsNDMuMzYgQzQzLjI0LDQ0Ljc5NiA0Mi4yOTYsNDYuMDAyIDQxLDQ2LjQyNiBMNDEsNDkgTDM5LDQ5IEwzOSw0Ni40MjYgQzM3LjcwNCw0Ni4wMDIgMzYuNzYsNDQuNzk2IDM2Ljc2LDQzLjM2IEwzNi43Niw0My4zNiBaIE00OSwzOCBMMzEsMzggTDMxLDUxIEw0OSw1MSBMNDksNDggTDQ2LDQ4IEw0Niw0NiBMNDksNDYgTDQ5LDQzIEw0Niw0MyBMNDYsNDEgTDQ5LDQxIEw0OSwzOCBaIE0zNCwzNiBMNDUuOTk5LDM2IEw0NiwzMSBDNDYuMDAxLDI4LjM4NCA0My4xNDMsMjYuMDAyIDQwLjAwNCwyNiBMNDAuMDAxLDI2IEMzOC40NzIsMjYgMzYuOTI4LDI2LjU3NCAzNS43NjMsMjcuNTc1IEMzNC42NDMsMjguNTM3IDM0LDI5Ljc4NiAzNCwzMS4wMDEgTDM0LDM2IFogTTQ4LDMxLjAwMSBMNDcuOTk5LDM2IEw1MCwzNiBDNTAuNTUzLDM2IDUxLDM2LjQ0OCA1MSwzNyBMNTEsNTIgQzUxLDUyLjU1MiA1MC41NTMsNTMgNTAsNTMgTDMwLDUzIEMyOS40NDcsNTMgMjksNTIuNTUyIDI5LDUyIEwyOSwzNyBDMjksMzYuNDQ4IDI5LjQ0NywzNiAzMCwzNiBMMzIsMzYgTDMyLDMxIEMzMi4wMDEsMjkuMjAyIDMyLjg5NywyNy40MDEgMzQuNDU5LDI2LjA1OCBDMzUuOTgyLDI0Ljc1IDM4LjAwMSwyNCA0MC4wMDEsMjQgTDQwLjAwNCwyNCBDNDQuMjY1LDI0LjAwMiA0OC4wMDEsMjcuMjczIDQ4LDMxLjAwMSBMNDgsMzEuMDAxIFogTTE5LjIwNyw1NS4wNDkgTDIwLjgyOCw1My44NzcgQzE4LjA5Myw1MC4wOTcgMTYuNTgxLDQ1LjY2MiAxNi4zOTYsNDEgTDE5LDQxIEwxOSwzOSBMMTYuMzk5LDM5IEMxNi41OTgsMzQuMzY2IDE4LjEwOCwyOS45NTcgMjAuODI4LDI2LjE5OCBMMTkuMjA3LDI1LjAyNSBDMTYuMjM5LDI5LjEyOCAxNC41OTksMzMuOTQyIDE0LjM5OSwzOSBMMTIsMzkgTDEyLDQxIEwxNC4zOTYsNDEgQzE0LjU4Miw0Ni4wODYgMTYuMjI0LDUwLjkyNiAxOS4yMDcsNTUuMDQ5IEwxOS4yMDcsNTUuMDQ5IFogTTUzLjgzOCw1OS4yMDggQzUwLjA2OSw2MS45MzYgNDUuNjQ4LDYzLjQ0NiA0MSw2My42MzkgTDQxLDYxIEwzOSw2MSBMMzksNjMuNjM5IEMzNC4zNTIsNjMuNDQ3IDI5LjkzLDYxLjkzNyAyNi4xNTksNTkuMjA4IEwyNC45ODgsNjAuODI4IEMyOS4xLDYzLjgwNSAzMy45MjgsNjUuNDQ1IDM5LDY1LjYzOSBMMzksNjggTDQxLDY4IEw0MSw2NS42MzkgQzQ2LjA3Miw2NS40NDUgNTAuODk4LDYzLjgwNSA1NS4wMSw2MC44MjggTDUzLjgzOCw1OS4yMDggWiBNMjYuMTU5LDIwLjg2NiBDMjkuOTMsMTguMTM4IDM0LjM1MiwxNi42MjggMzksMTYuNDM2IEwzOSwxOSBMNDEsMTkgTDQxLDE2LjQzNiBDNDUuNjQ4LDE2LjYyOCA1MC4wNjksMTguMTM4IDUzLjgzOCwyMC44NjYgTDU1LjAxLDE5LjI0NiBDNTAuODk4LDE2LjI3IDQ2LjA3MiwxNC42MyA0MSwxNC40MzYgTDQxLDEyIEwzOSwxMiBMMzksMTQuNDM2IEMzMy45MjgsMTQuNjI5IDI5LjEsMTYuMjY5IDI0Ljk4OCwxOS4yNDYgTDI2LjE1OSwyMC44NjYgWiBNNjUuNTk5LDM5IEM2NS4zOTksMzMuOTQyIDYzLjc1OSwyOS4xMjggNjAuNzksMjUuMDI1IEw1OS4xNjksMjYuMTk4IEM2MS44OSwyOS45NTcgNjMuNCwzNC4zNjYgNjMuNTk5LDM5IEw2MSwzOSBMNjEsNDEgTDYzLjYwMiw0MSBDNjMuNDE2LDQ1LjY2MiA2MS45MDUsNTAuMDk3IDU5LjE2OSw1My44NzcgTDYwLjc5LDU1LjA0OSBDNjMuNzc0LDUwLjkyNiA2NS40MTUsNDYuMDg2IDY1LjYwMiw0MSBMNjgsNDEgTDY4LDM5IEw2NS41OTksMzkgWiBNNTYuMzg2LDI1LjA2NCBMNjQuMjI2LDE3LjIyNCBMNjIuODEyLDE1LjgxIEw1NC45NzIsMjMuNjUgTDU2LjM4NiwyNS4wNjQgWiBNMjMuNjEyLDU1LjAxIEwxNS43NzIsNjIuODUgTDE3LjE4Niw2NC4yNjQgTDI1LjAyNiw1Ni40MjQgTDIzLjYxMiw1NS4wMSBaIE0yOC42NjYsMjcuMjUzIEwxMy44MjUsMTIuNDEzIEwxMi40MTEsMTMuODI3IEwyNy4yNTIsMjguNjY3IEwyOC42NjYsMjcuMjUzIFogTTU0LjE5Myw1Mi43OCBMNjcuNTg2LDY2LjE3MyBMNjYuMTcyLDY3LjU4NyBMNTIuNzc5LDU0LjE5NCBMNTQuMTkzLDUyLjc4IFoiIGlkPSJBV1MtU2VjcmV0cy1NYW5hZ2VyX0ljb25fNjRfU3F1aWQiIGZpbGw9IiNGRkZGRkYiPjwvcGF0aD4KICAgIDwvZz4KPC9zdmc+" x="1340" y="386" width="55" height="55"/>
+          <text x="1340" y="465" class="head">Secrets Manager</text>
+          <text x="1340" y="489" class="small muted">Solo job de bootstrap</text>
+        </g>
+        <g>
+          <rect class="node" x="1320" y="562" width="219" height="147" rx="15"/>
+          <image href="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiPz4KPHN2ZyB3aWR0aD0iODBweCIgaGVpZ2h0PSI4MHB4IiB2aWV3Qm94PSIwIDAgODAgODAiIHZlcnNpb249IjEuMSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiB4bWxuczp4bGluaz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluayI+CiAgICA8dGl0bGU+SWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BbWF6b24tQ2xvdWRXYXRjaF82NDwvdGl0bGU+CiAgICA8ZyBpZD0iSWNvbi1BcmNoaXRlY3R1cmUvNjQvQXJjaF9BbWF6b24tQ2xvdWRXYXRjaF82NCIgc3Ryb2tlPSJub25lIiBzdHJva2Utd2lkdGg9IjEiIGZpbGw9Im5vbmUiIGZpbGwtcnVsZT0iZXZlbm9kZCI+CiAgICAgICAgPGcgaWQ9Ikljb24tQXJjaGl0ZWN0dXJlLUJHLzY0L01hbmFnZW1lbnQtR292ZXJuYW5jZSIgZmlsbD0iI0U3MTU3QiI+CiAgICAgICAgICAgIDxyZWN0IGlkPSJSZWN0YW5nbGUiIHg9IjAiIHk9IjAiIHdpZHRoPSI4MCIgaGVpZ2h0PSI4MCI+PC9yZWN0PgogICAgICAgIDwvZz4KICAgICAgICA8cGF0aCBkPSJNNTUuMDU5MjMxNSw0Ni43NzczNzA3IEM1NS4wNTkyMzE1LDQyLjg2ODAyODEgNTEuODU3NTU4OCwzOS42ODc2MzA1IDQ3LjkyMjA2NDYsMzkuNjg3NjMwNSBDNDMuOTg2NTcwNSwzOS42ODc2MzA1IDQwLjc4NTkwMyw0Mi44NjgwMjgxIDQwLjc4NTkwMyw0Ni43NzczNzA3IEM0MC43ODU5MDMsNTAuNjg2NzEzMyA0My45ODY1NzA1LDUzLjg2NzExMDggNDcuOTIyMDY0Niw1My44NjcxMTA4IEM1MS44NTc1NTg4LDUzLjg2NzExMDggNTUuMDU5MjMxNSw1MC42ODY3MTMzIDU1LjA1OTIzMTUsNDYuNzc3MzcwNyBNNTcuMDY5NzAxMSw0Ni43NzczNzA3IEM1Ny4wNjk3MDExLDUxLjc4ODExOTQgNTIuOTY2MzMyNyw1NS44NjQyMjA3IDQ3LjkyMjA2NDYsNTUuODY0MjIwNyBDNDIuODc4ODAxOCw1NS44NjQyMjA3IDM4Ljc3NTQzMzQsNTEuNzg4MTE5NCAzOC43NzU0MzM0LDQ2Ljc3NzM3MDcgQzM4Ljc3NTQzMzQsNDEuNzY2NjIxOSA0Mi44Nzg4MDE4LDM3LjY5MDUyMDYgNDcuOTIyMDY0NiwzNy42OTA1MjA2IEM1Mi45NjYzMzI3LDM3LjY5MDUyMDYgNTcuMDY5NzAxMSw0MS43NjY2MjE5IDU3LjA2OTcwMTEsNDYuNzc3MzcwNyBNNjUuNTA5NjUyMiw2MC40NzM1NTA0IEw1OC41MDExNTU0LDU0LjIwMjYyNTMgQzU3LjkzNTIwODIsNTQuOTk0NDc5NCA1Ny4yODA4MDA0LDU1LjcxNzQzMzIgNTYuNTU0MDE1Niw1Ni4zNjM0OTgyIEw2My41NTI0NjAxLDYyLjYzMzQyNDggQzY0LjE0OTU2OTYsNjMuMTY4NjUwMiA2NS4wNzg0MDY1LDYzLjExODcyMjUgNjUuNjE4MjE3Niw2Mi41MjU1ODA4IEM2Ni4xNTUwMTMsNjEuOTMyNDM5MiA2Ni4xMDY3NjE3LDYxLjAxMDc3MyA2NS41MDk2NTIyLDYwLjQ3MzU1MDQgTTQ3LjkyMjA2NDYsNTcuNjYxNjE5NyBDNTMuOTY0NTMwOSw1Ny42NjE2MTk3IDU4Ljg4MDEyODksNTIuNzc4Njg1OSA1OC44ODAxMjg5LDQ2Ljc3NzM3MDcgQzU4Ljg4MDEyODksNDAuNzc1MDU2OSA1My45NjQ1MzA5LDM1Ljg5MzEyMTcgNDcuOTIyMDY0NiwzNS44OTMxMjE3IEM0MS44ODA2MDM2LDM1Ljg5MzEyMTcgMzYuOTY1MDA1Niw0MC43NzUwNTY5IDM2Ljk2NTAwNTYsNDYuNzc3MzcwNyBDMzYuOTY1MDA1Niw1Mi43Nzg2ODU5IDQxLjg4MDYwMzYsNTcuNjYxNjE5NyA0Ny45MjIwNjQ2LDU3LjY2MTYxOTcgTTY3LjExMTk5NjUsNjMuODYyNjQ1OSBDNjYuNDI2NDI2NCw2NC42MTY1NTQ5IDY1LjQ3ODQ5LDY1IDY0LjUyODU0MzEsNjUgQzYzLjcwMDIyOTYsNjUgNjIuODY5OTA1Nyw2NC43MDg0MjIgNjIuMjA3NDU2LDY0LjExNzI3NzQgTDU0LjkzMDU2MTUsNTcuNTk4NzEwNyBDNTIuOTA3MDIzOSw1OC44OTY4MzIxIDUwLjUwNTUxOCw1OS42NTg3Mjk2IDQ3LjkyMjA2NDYsNTkuNjU4NzI5NiBDNDAuNzcxODI5Nyw1OS42NTg3Mjk2IDM0Ljk1NDUzNjEsNTMuODgwMDkyMSAzNC45NTQ1MzYxLDQ2Ljc3NzM3MDcgQzM0Ljk1NDUzNjEsMzkuNjc0NjQ5MyA0MC43NzE4Mjk3LDMzLjg5NjAxMTggNDcuOTIyMDY0NiwzMy44OTYwMTE4IEM1NS4wNzMzMDQ4LDMzLjg5NjAxMTggNjAuODkwNTk4NSwzOS42NzQ2NDkzIDYwLjg5MDU5ODUsNDYuNzc3MzcwNyBDNjAuODkwNTk4NSw0OC44MTU0MjEzIDYwLjM5OTAzODcsNTAuNzM2NjQxMSA1OS41NDY1OTk2LDUyLjQ1MTE1OTkgTDY2Ljg1NTY2MTYsNTguOTkwNjk2MyBDNjguMjc1MDUzMSw2MC4yNjU4NTEgNjguMzg5NjQ5OSw2Mi40NDk2OTA3IDY3LjExMTk5NjUsNjMuODYyNjQ1OSBNMjEuMjgwMzI3NCwyOS4zOTI1MjkgQzIxLjI4MDMyNzQsMjkuOTExNzc3NiAyMS4zMTI0OTQ5LDMwLjQyOTAyOSAyMS4zNzM4MTQzLDMwLjkyOTMwNTEgQzIxLjQwODk5NzUsMzEuMjEzODkzMiAyMS4zMjA1MzY4LDMxLjQ5ODQ4MTQgMjEuMTI5NTQyMiwzMS43MTMxNzA3IEMyMC45Nzc3NTE4LDMxLjg4MzkyMzYgMjAuNzczNjg5MSwzMS45OTY3NjAzIDIwLjU1MDUyNywzMi4wMzQ3MDU0IEMxOC4wNzg2NTQ3LDMyLjY2ODc4NzggMTQuMDEwNDY5NSwzNC41ODgwMTA0IDE0LjAxMDQ2OTUsNDAuMzQ1Njc4MiBDMTQuMDEwNDY5NSw0NC42OTMzODY1IDE2LjQyNDAzODIsNDcuMDkyOTE0MSAxOC40NDk1ODYzLDQ4LjM0MTEwNzcgQzE5LjE0MTE4NzgsNDguNzc0NDgwNiAxOS45NTk0NDg5LDQ5LjAwNTE0NjggMjAuODIyOTQ1Niw0OS4wMTQxMzM4IEwzMi45NDUwNzE3LDQ5LjAyNTExNzkgTDMyLjk0MzA2MTMsNTEuMDIyMjI3OCBMMjAuODExODg4LDUxLjAxMTI0MzcgQzE5LjU2NjQwMjEsNTAuOTk4MjYyNSAxOC4zODQyNDYsNTAuNjYwNzUwOSAxNy4zODQwMzc0LDUwLjAzNDY1NjkgQzE1LjM3NjU4MzYsNDguNzk3NDQ3NCAxMiw0NS44ODk2NTUzIDEyLDQwLjM0NTY3ODIgQzEyLDMzLjY2MjM1IDE2LjU5OTk1NDMsMzEuMTkxOTI1IDE5LjMwMDAxNDksMzAuMzE5MTg4IEMxOS4yNzk5MTAyLDMwLjAxMTYzMzEgMTkuMjY5ODU3OSwyOS43MDIwODEgMTkuMjY5ODU3OSwyOS4zOTI1MjkgQzE5LjI2OTg1NzksMjMuOTMyNDMwNSAyMi45OTgyNzM3LDE4LjI2OTYyNTQgMjcuOTQyMDE4MywxNi4yMjE1ODkyIEMzMy43MjQxMjg3LDEzLjgxNTA3MTcgMzkuODUwMDI5NCwxNS4wMDgzNDQ5IDQ0LjMyNjMzOTksMTkuNDEwOTczNyBDNDUuNzEzNTYzOCwyMC43NzQ5OTk4IDQ2Ljg1NDUwNTMsMjIuNDMxNjAyNCA0Ny43MzAwNjQ4LDI0LjM0NzgyOTQgQzQ4LjkwNjE4OTUsMjMuMzgwMjI5NiA1MC4zNTU3MzgsMjIuODQ2MDAyNyA1MS44ODM2OTQ5LDIyLjg0NjAwMjcgQzU0Ljg4NjMzMTIsMjIuODQ2MDAyNyA1OC4yNjU5MzA1LDI1LjEwOTcyNjggNTguODY4MDY2MSwzMC4wNjA1NjIyIEM2MS42Nzk3MDc4LDMwLjcwNDYzMDIgNjcuNjIwNjQ1MywzMi45NTUzNzMxIDY3LjYyMDY0NTMsNDAuNDIyNTY3IEM2Ny42MjA2NDUzLDQzLjQwNDI1MjEgNjYuNjc5NzQ1NSw0NS44NjY2ODg2IDY0LjgyMzA3NjksNDcuNzQxOTc0OCBMNjMuMzg5NjEyMSw0Ni4zNDEwMDIyIEM2NC44NjMyODYzLDQ0Ljg1MzE1NTMgNjUuNjEwMTc1Nyw0Mi44NjIwMzY3IDY1LjYxMDE3NTcsNDAuNDIyNTY3IEM2NS42MTAxNzU3LDMzLjg5MTAxOSA2MC4xMDU1MTAxLDMyLjI2NjM3MDEgNTcuNzM3MTc3LDMxLjg3MTk0MDkgQzU3LjQ2Nzc3NDEsMzEuODI3MDA2IDU3LjIyOTUzMzQsMzEuNjc1MjI1NiA1Ny4wNzU3MzI1LDMxLjQ1MTU0OTMgQzU2LjkyNTk1MjUsMzEuMjM1ODYxNCA1Ni44Njg2NTQxLDMwLjk3MTI0NDQgNTYuOTEzODg5NywzMC43MTQ2MTU3IEM1Ni41ODUxNzc5LDI2LjY2MDQ4MjYgNTQuMTYwNTUxNiwyNC44NDMxMTI2IDUxLjg4MzY5NDksMjQuODQzMTEyNiBDNTAuNDQ3MjE0NCwyNC44NDMxMTI2IDQ5LjEwMDE5OTgsMjUuNTM4MTA2OSA0OC4xODc0NDY2LDI2Ljc1MDM1MjYgQzQ3Ljk2NTI4OTcsMjcuMDQzOTI3NyA0Ny42MDQ0MTA1LDI3LjE5MzcxMSA0Ny4yMzQ0ODQxLDI3LjEzOTc4OSBDNDYuODY5NTgzOCwyNy4wODU4NjcgNDYuNTYyOTg3MiwyNi44MzYyMjgzIDQ2LjQzNzMzMjksMjYuNDkxNzI2OCBDNDUuNjE0MDQ1NiwyNC4yMjYwMDU3IDQ0LjQyNzg2ODYsMjIuMzIwNzYyOCA0Mi45MTE5NzQ1LDIwLjgzMDkxODggQzM5LjAzMjc3MzUsMTcuMDE1NDQwNCAzMy43MjgxNDk2LDE1Ljk4MDkzNzQgMjguNzE3MDU0MywxOC4wNjQ5MjE2IEMyNC41NDYzMzUyLDE5Ljc5MjQyMTcgMjEuMjgwMzI3NCwyNC43NjcyMjI0IDIxLjI4MDMyNzQsMjkuMzkyNTI5IiBpZD0iQW1hem9uLUNsb3VkV2F0Y2hfSWNvbl82NF9TcXVpZCIgZmlsbD0iI0ZGRkZGRiI+PC9wYXRoPgogICAgPC9nPgo8L3N2Zz4=" x="1340" y="583" width="55" height="55"/>
+          <text x="1340" y="661" class="head">CloudWatch</text>
+          <text x="1340" y="684" class="small muted">Logs de ambas tareas</text>
+        </g>
+
+        <text x="306" y="727" class="small muted">Rutas privadas no expuestas · Entrada a tareas limitada por security groups</text>
+        <text x="45" y="797" class="tiny risk">DEMO: HTTP SIN TLS PÚBLICO · SIN AUTENTICACIÓN</text>
+        <text x="1116" y="797" class="tiny faint">STACK: LOTTERYLAB</text>
+      </svg>
+    </div>
+    <section class="notes" aria-label="Claves de lectura">
+      <article><strong>01 / Una sola entrada</strong><span>El ALB dirige la web al frontend y <code>/api/*</code> y <code>/health</code> al backend. Las tareas solo aceptan conexiones desde su security group.</span></article>
+      <article><strong>02 / Acceso sin contraseña</strong><span>La API firma tokens IAM con su rol de tarea y verifica TLS. RDS está aislada y solo acepta al backend y al job de bootstrap.</span></article>
+      <article><strong>03 / Provisionamiento</strong><span>Un job efímero crea <code>lottery_app</code> usando el secreto maestro. La API nunca recibe ese secreto; las imágenes vienen de ECR y los logs van a CloudWatch.</span></article>
+    </section>
+    <footer>
+      Topología extraída del CDK local de <code>clase6_lab2</code>. Iconos: paquete oficial
+      <a href="https://aws.amazon.com/architecture/icons/" target="_blank" rel="noopener noreferrer">AWS Architecture Icons · julio 2026</a>.
+      Los SVG están incrustados; este archivo funciona sin conexión.
+    </footer>
+  </main>
+  <script>
+    const svg = document.getElementById("diagram");
+    document.getElementById("theme").addEventListener("click", (event) => {
+      document.body.classList.toggle("light");
+      event.currentTarget.textContent = document.body.classList.contains("light") ? "Modo oscuro" : "Modo claro";
+    });
+
+    function exportDiagram(kind) {
+      const copy = svg.cloneNode(true);
+      copy.setAttribute("width", "1560");
+      copy.setAttribute("height", "835");
+      const style = document.createElementNS("http://www.w3.org/2000/svg", "style");
+      style.textContent = document.getElementById("diagram-css").textContent;
+      copy.insertBefore(style, copy.firstChild);
+      const palette = getComputedStyle(document.body);
+      for (const property of ["--panel", "--card", "--card-stroke", "--ink", "--muted", "--faint", "--vpc", "--vpc-border", "--public", "--public-border", "--private", "--private-border", "--line", "--image-line", "--secret-line", "--grid"]) {
+        copy.style.setProperty(property, palette.getPropertyValue(property));
+      }
+      const data = new XMLSerializer().serializeToString(copy);
+      const blob = new Blob([data], { type: "image/svg+xml;charset=utf-8" });
+      if (kind === "svg") return download(blob, "mis-decimos-arquitectura-aws.svg");
+      const url = URL.createObjectURL(blob);
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = 3120;
+        canvas.height = 1670;
+        const context = canvas.getContext("2d");
+        context.scale(2, 2);
+        context.drawImage(image, 0, 0);
+        URL.revokeObjectURL(url);
+        canvas.toBlob((png) => { if (png) download(png, "mis-decimos-arquitectura-aws.png"); }, "image/png");
+      };
+      image.onerror = () => { URL.revokeObjectURL(url); alert("No se pudo exportar el PNG. Prueba el SVG."); };
+      image.src = url;
+    }
+    function download(blob, filename) {
+      const anchor = document.createElement("a");
+      anchor.href = URL.createObjectURL(blob);
+      anchor.download = filename;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
+    }
+    document.getElementById("export-svg").addEventListener("click", () => exportDiagram("svg"));
+    document.getElementById("export-png").addEventListener("click", () => exportDiagram("png"));
+  </script>
+</body>
+</html>

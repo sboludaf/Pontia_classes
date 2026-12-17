@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "f240769b-03c1-490a-8977-8542927f1d26",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/F1NN2ferrovial.com/Repositorios/PONTIA/Clase 6/clase6_lab2/.archify/architecture-lottery-20261217-202851/candidate.json",
+  "output": "/Users/F1NN2ferrovial.com/Repositorios/PONTIA/Clase 6/clase6_lab2/.archify/architecture-lottery-20261217-202851/topologia-base.html",
+  "specification": {
+    "sha256": "6b629c29e21f9082a0fe75f5fb5603654b44d8b8322c06fae4c7044ee37451df",
+    "bytes": 3364
+  },
+  "artifact": {
+    "sha256": "d184aa5b85d26a557507cd8bd36fe212bbe747bc4ed063325654e39343fc1c10",
+    "bytes": 851524
+  }
+}

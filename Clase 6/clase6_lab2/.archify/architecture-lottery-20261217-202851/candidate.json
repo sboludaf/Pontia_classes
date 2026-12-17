@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Mis décimos · arquitectura AWS",
+    "locale": "es",
+    "output": ".archify/architecture-lottery-20261217-202851/topologia-base.html",
+    "quality_profile": "showcase"
+  },
+  "components": [
+    { "id": "user", "type": "external", "label": "Navegador", "sublabel": "HTTP público", "pos": [42, 297], "size": [126, 70] },
+    { "id": "alb", "type": "cloud", "label": "Application LB", "sublabel": "listener :80", "pos": [275, 297], "size": [148, 70] },
+    { "id": "frontend", "type": "frontend", "label": "ECS · Nginx", "sublabel": "Fargate :80 · 1 tarea", "pos": [560, 180], "size": [178, 76] },
+    { "id": "backend", "type": "backend", "label": "ECS · FastAPI", "sublabel": "rol IAM · lottery_app", "pos": [560, 410], "size": [178, 76] },
+    { "id": "bootstrap", "type": "backend", "label": "Job de bootstrap", "sublabel": "Fargate · efímero", "pos": [275, 182], "size": [177, 65] },
+    { "id": "rds", "type": "database", "label": "RDS PostgreSQL", "sublabel": "IAM / TLS · 1 AZ", "pos": [905, 410], "size": [172, 76] },
+    { "id": "ecr", "type": "cloud", "label": "Amazon ECR", "sublabel": "assets CDK · imágenes", "pos": [900, 42], "size": [170, 70] },
+    { "id": "secrets", "type": "security", "label": "Secrets Manager", "sublabel": "solo job efímero", "pos": [275, 40], "size": [182, 74] },
+    { "id": "logs", "type": "cloud", "label": "CloudWatch Logs", "sublabel": "front + back", "pos": [1105, 40], "size": [172, 74] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "AWS eu-west-1 · VPC / 2 AZ", "wraps": ["alb", "frontend", "backend", "bootstrap", "rds"], "pad": 28 },
+    { "kind": "security-group", "label": "Subredes públicas · ALB y ECS", "wraps": ["alb", "frontend", "backend", "bootstrap"], "pad": 14 },
+    { "kind": "security-group", "label": "Subredes aisladas · RDS", "wraps": ["rds"], "pad": 14 }
+  ],
+  "connections": [
+    { "from": "user", "to": "alb", "label": "HTTP :80", "variant": "emphasis" },
+    { "from": "alb", "to": "frontend", "label": "resto → :80", "variant": "emphasis" },
+    { "from": "alb", "to": "backend", "label": "/api/* → :8000", "variant": "emphasis" },
+    { "from": "backend", "to": "rds", "label": "IAM / TLS · 5432", "variant": "security" },
+    { "from": "bootstrap", "to": "rds", "label": "crea usuario rds_iam", "variant": "dashed" },
+    { "from": "ecr", "to": "frontend", "label": "imagen", "variant": "dashed" },
+    { "from": "ecr", "to": "backend", "variant": "dashed" },
+    { "from": "secrets", "to": "bootstrap", "label": "secreto maestro", "variant": "security" },
+    { "from": "frontend", "to": "logs", "label": "logs", "variant": "dashed" },
+    { "from": "backend", "to": "logs", "variant": "dashed" }
+  ],
+  "cards": [
+    { "dot": "cyan", "title": "Puertas de entrada", "items": ["El ALB es el único punto de entrada desde internet", "Frontend y API son públicos por rutas, no por puerto directo a la tarea"] },
+    { "dot": "emerald", "title": "Persistencia protegida", "items": ["RDS no tiene IP pública y admite backend + bootstrap :5432", "La API firma un token IAM por conexión y verifica TLS"] },
+    { "dot": "rose", "title": "Límite de la demo", "items": ["El ALB sirve HTTP sin autenticación", "RDS está en una AZ aunque el subnet group usa dos"] }
+  ]
+}

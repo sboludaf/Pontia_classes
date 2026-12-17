@@ -38,14 +38,12 @@ Antes de empezar, abre **Bash** en la EC2 de prácticas o en tu ordenador (Mac, 
 Pega el bloque entero. Cuando la consola te pida el nombre, escribe tu identificador de alumno: 2–8 minúsculas o números, sin espacios ni tildes. Si compartís cuenta, cada alumno usa uno distinto. Solo te lo pedirá una vez.
 
 ```bash
-{
   read -r -p "Nombre de alumno: " ALUMNO &&
   export LAB="rag-lab-${ALUMNO}" AWS_DEFAULT_REGION=eu-west-1 &&
   LAB_WORKDIR="$(mktemp -d "$HOME/pontia-${ALUMNO}.XXXXXX")" &&
   export LAB_WORKDIR &&
   mkdir -p "$LAB_WORKDIR/tmp" &&
   export TMPDIR="$LAB_WORKDIR/tmp" npm_config_cache="$LAB_WORKDIR/npm" JSII_RUNTIME_PACKAGE_CACHE=disabled
-}
 ```
 
 La carpeta temporal queda en tu directorio personal para que Docker también pueda montarla en Mac.

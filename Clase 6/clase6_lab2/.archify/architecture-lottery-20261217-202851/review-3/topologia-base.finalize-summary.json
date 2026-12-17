@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "finalize",
+  "status": "pass",
+  "type": "architecture",
+  "quality": "showcase",
+  "specification": {
+    "path": "/Users/F1NN2ferrovial.com/Repositorios/PONTIA/Clase 6/clase6_lab2/.archify/architecture-lottery-20261217-202851/candidate.json",
+    "sha256": "6b629c29e21f9082a0fe75f5fb5603654b44d8b8322c06fae4c7044ee37451df",
+    "bytes": 3364
+  },
+  "artifact": {
+    "path": "/Users/F1NN2ferrovial.com/Repositorios/PONTIA/Clase 6/clase6_lab2/.archify/architecture-lottery-20261217-202851/topologia-base.html",
+    "sha256": "d184aa5b85d26a557507cd8bd36fe212bbe747bc4ed063325654e39343fc1c10",
+    "bytes": 851524
+  },
+  "gates": {
+    "validate": "pass",
+    "deliver": "pass",
+    "check": "pass",
+    "browser-check": "pass"
+  },
+  "diagnostics": [],
+  "diagnosticSummary": {
+    "total": 0,
+    "shown": 0,
+    "truncated": false
+  },
+  "evidence": {
+    "receipt": "/Users/F1NN2ferrovial.com/Repositorios/PONTIA/Clase 6/clase6_lab2/.archify/architecture-lottery-20261217-202851/review-3/topologia-base.finalize.json",
+    "summaryReceipt": "/Users/F1NN2ferrovial.com/Repositorios/PONTIA/Clase 6/clase6_lab2/.archify/architecture-lottery-20261217-202851/review-3/topologia-base.finalize-summary.json",
+    "browserCheckReceipt": "/Users/F1NN2ferrovial.com/Repositorios/PONTIA/Clase 6/clase6_lab2/.archify/architecture-lottery-20261217-202851/review-3/topologia-base.browser-check.json"
+  },
+  "update": {
+    "status": "update_available",
+    "installedVersion": "3.2.0",
+    "availableVersion": "3.3.5",
+    "releaseNotes": "https://github.com/tt-a1i/archify/releases/tag/v3.3.5",
+    "severity": "normal",
+    "summary": "Fixes the macOS Chrome disk leak in visual-check, speeds up Architecture routing ~28%, adds Thai locale, and ships Light-DOM Explainer and layout updates.",
+    "checkedAt": "2026-12-17T19:29:40.262Z",
+    "source": "cache",
+    "noticeRequired": true,
+    "noticeText": "Archify update: 3.2.0 → 3.3.5. A previous check at 2026-12-17T19:29:40.262Z found a newer release. Release notes: https://github.com/tt-a1i/archify/releases/tag/v3.3.5. Would you like me to update Archify?",
+    "eventKey": "archify@sha256:9bd02384334090925b39bd08475b08853969c123bd8d120e85eefcc11c903277"
+  },
+  "visualReview": "not-requested",
+  "durationMs": 9204,
+  "browserCheck": {
+    "requested": true,
+    "ran": true
+  },
+  "visualReviewRecommendation": {
+    "action": "inspect-route-readability",
+    "signals": {
+      "resolvedCrossovers": 3,
+      "routesOverSuggestedBends": 1
+    },
+    "reason": "Automated gates passed, but crossings or detours still need perceptual review before claiming visual quality.",
+    "affectedRoutes": {
+      "crossings": [
+        {
+          "left": {
+            "from": "alb",
+            "to": "frontend",
+            "label": "resto → :80",
+            "collectionIndex": 1,
+            "artifactIndex": 2
+          },
+          "right": {
+            "from": "bootstrap",
+            "to": "rds",
+            "label": "crea usuario rds_iam",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "point": [
+            557,
+            313
+          ]
+        },
+        {
+          "left": {
+            "from": "bootstrap",
+            "to": "rds",
+            "label": "crea usuario rds_iam",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "right": {
+            "from": "ecr",
+            "to": "backend",
+            "label": "",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "point": [
+            642,
+            394
+          ]
+        },
+        {
+          "left": {
+            "from": "ecr",
+            "to": "backend",
+            "label": "",
+            "collectionIndex": 6,
+            "artifactIndex": 7
+          },
+          "right": {
+            "from": "frontend",
+            "to": "logs",
+            "label": "logs",
+            "collectionIndex": 8,
+            "artifactIndex": 9
+          },
+          "point": [
+            985,
+            225
+          ]
+        }
+      ],
+      "detours": [
+        {
+          "relationship": {
+            "from": "bootstrap",
+            "to": "rds",
+            "label": "crea usuario rds_iam",
+            "collectionIndex": 4,
+            "artifactIndex": 5
+          },
+          "bends": 4,
+          "stretch": 1
+        }
+      ],
+      "truncated": false
+    },
+    "hints": [
+      "alb → frontend crosses bootstrap → rds: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "bootstrap → rds crosses ecr → backend: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "ecr → backend crosses frontend → logs: move the node of whichever is a branch, return, or second entrance to the other side of the main path, so that relationship runs through an empty corridor.",
+      "bootstrap → rds needs 4 bends: move node bootstrap or rds so they share a row or column with matching centers, or sit diagonally with a clear corner."
+    ],
+    "repair": "Trace these relationships at the desktop viewport. For Architecture, use references/architecture-layout-repair.md: reflow a blocked main path or tangled connected scene, and repair an isolated defect locally only when the surrounding composition is accepted. Preserve all semantic content and user-fixed geometry. Rerun finalize once after the edit."
+  }
+}
