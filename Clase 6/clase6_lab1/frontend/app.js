@@ -6,17 +6,21 @@ async function loadConfig() {
     try {
         const response = await fetch('config.json');
         const config = await response.json();
+        if (!response.ok || !config.apiEndpoint || !config.apiEndpoint.startsWith('https://')) {
+            throw new Error('Falta el endpoint HTTPS generado por el despliegue CDK.');
+        }
         API_ENDPOINT = config.apiEndpoint.replace(/\/$/, '');
         console.log('✓ Configuración cargada:', API_ENDPOINT);
     } catch (error) {
         console.error('Error cargando config.json:', error);
-        API_ENDPOINT = window.location.origin;
+        showMessage('uploadMessage', 'error', 'No se ha configurado la API. Despliega la demo con CDK.');
     }
 }
 
 // ==================== INICIALIZACIÓN ====================
 document.addEventListener('DOMContentLoaded', async () => {
     await loadConfig();
+    if (!API_ENDPOINT) return;
     setupEventListeners();
     loadDocuments();
 });
@@ -88,7 +92,7 @@ async function handleUpload() {
         const data = await response.json();
         
         if (response.ok) {
-            showMessage('uploadMessage', 'success', data.message);
+            showMessage('uploadMessage', data.kb_status === 'syncing' ? 'success' : 'info', data.message);
             selectedFile = null;
             document.getElementById('fileInput').value = '';
             loadDocuments();
@@ -112,8 +116,8 @@ async function loadDocuments() {
         if (data.documents && data.documents.length > 0) {
             list.innerHTML = data.documents.map(doc => `
                 <div class="document-item">
-                    <div class="name">📄 ${doc.filename}</div>
-                    <div class="status">ID: ${doc.document_id} | Estado: ${doc.status}</div>
+                    <div class="name">📄 ${escapeHtml(doc.filename)}</div>
+                    <div class="status">ID: ${escapeHtml(doc.document_id)} | Estado: ${escapeHtml(doc.status)}</div>
                 </div>
             `).join('');
         } else {
@@ -174,7 +178,7 @@ function addMessageToChat(role, content, sources = null) {
     if (sources && sources.length > 0) {
         html += '<div class="message-sources"><strong>Fuentes:</strong>';
         sources.forEach(source => {
-            html += `<br>• ${source.document_id} (${(source.score * 100).toFixed(0)}%)`;
+            html += `<br>• ${escapeHtml(source.document_id)}`;
         });
         html += '</div>';
     }

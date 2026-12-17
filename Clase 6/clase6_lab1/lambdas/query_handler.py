@@ -10,6 +10,7 @@ from datetime import datetime
 import uuid
 import re
 
+
 bedrock_agent_runtime_client = boto3.client("bedrock-agent-runtime")
 dynamodb = boto3.resource("dynamodb")
 
@@ -37,8 +38,7 @@ def lambda_handler(event, context):
     4. Retorna respuesta con fuentes
     """
 
-    print(f"Event: {json.dumps(event)}")
-    print(f"Headers recibidos: {event.get('headers', {})}")
+    print("Query request received")
 
     try:
         # ==================== PARSE REQUEST ====================
@@ -54,7 +54,6 @@ def lambda_handler(event, context):
                 },
                 "body": json.dumps({}),
             }
-            print(f"Response OPTIONS: {json.dumps(response)}")
             return response
 
         if event.get("httpMethod") != "POST":
@@ -66,14 +65,17 @@ def lambda_handler(event, context):
         if not question:
             return error_response(400, "question es requerido")
 
+        if len(question) > 600:
+            return error_response(400, "La demo admite preguntas de hasta 600 caracteres.")
+
         # ==================== BUSCAR + GENERAR CON BEDROCK KB ====================
-        print(f"Consultando Bedrock Knowledge Base: {question}")
+        print("Consultando Bedrock Knowledge Base")
 
         region = boto3.session.Session().region_name or "eu-west-1"
         # Si el ID empieza con eu. o global. es un inference profile; se usa tal cual.
         # En caso contrario se asume un foundation model estandar.
         if GENERATION_MODEL_ID.startswith(("eu.", "global.", "us.", "apac.", "us-gov-")):
-            model_arn = GENERATION_MODEL_ID
+            model_arn = os.environ.get("BEDROCK_GENERATION_PROFILE_ARN", GENERATION_MODEL_ID)
         else:
             model_arn = f"arn:aws:bedrock:{region}::foundation-model/{GENERATION_MODEL_ID}"
 
@@ -105,12 +107,11 @@ def lambda_handler(event, context):
                     text = ref.get("content", {}).get("text", "")
                     sources.append({
                         "document_id": uri.split("/")[-1] if uri else "unknown",
-                        "score": 1.0,
                         "excerpt": text[:200] if text else f"Fuente {i}",
                     })
         except Exception as e:
-            print(f"Error al consultar Bedrock KB: {str(e)}")
-            answer = f"Error al consultar la base de conocimiento: {str(e)}"
+            print(f"Error al consultar Bedrock KB: {type(e).__name__}")
+            answer = "No se pudo consultar la base de conocimiento."
 
         # Fallback simple si Bedrock KB no retorna fuentes
         if not sources:
@@ -123,7 +124,6 @@ def lambda_handler(event, context):
                 )
                 sources.append({
                     "document_id": "direct-search",
-                    "score": 1.0,
                     "excerpt": fallback_context[:200],
                 })
 
@@ -144,7 +144,7 @@ def lambda_handler(event, context):
             )
             print(f"Query guardada en DynamoDB: {query_id}")
         except Exception as e:
-            print(f"Error al guardar query: {str(e)}")
+            print(f"Error al guardar query: {type(e).__name__}")
 
         # ==================== RESPUESTA ====================
         return success_response(
@@ -159,8 +159,8 @@ def lambda_handler(event, context):
         )
 
     except Exception as e:
-        print(f"Error no controlado: {str(e)}")
-        return error_response(500, f"Error interno: {str(e)}")
+        print(f"Error no controlado: {type(e).__name__}")
+        return error_response(500, "Error interno.")
 
 
 def success_response(status_code, body):
@@ -175,7 +175,6 @@ def success_response(status_code, body):
         },
         "body": json.dumps(body),
     }
-    print(f"Response success: {json.dumps(response)}")
     return response
 
 
@@ -253,5 +252,4 @@ def error_response(status_code, message):
         },
         "body": json.dumps({"error": message}),
     }
-    print(f"Response error: {json.dumps(response)}")
     return response

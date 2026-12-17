@@ -34,8 +34,7 @@ def lambda_handler(event, context):
     4. Dispara sincronizacion (ingestion job) de Bedrock Knowledge Base
     """
 
-    print(f"Event: {json.dumps(event)}")
-    print(f"Headers recibidos: {event.get('headers', {})}")
+    print("Upload request received")
 
     try:
         # ==================== PARSE REQUEST ====================
@@ -50,7 +49,6 @@ def lambda_handler(event, context):
                 },
                 "body": "",
             }
-            print(f"Response OPTIONS: {json.dumps(response)}")
             return response
 
         if event.get("httpMethod") == "GET":
@@ -62,29 +60,26 @@ def lambda_handler(event, context):
 
         # ==================== EXTRAER DATOS ====================
         body = event.get("body", "")
-        headers = event.get("headers") or {}
+        headers = {str(k).lower(): v for k, v in (event.get("headers") or {}).items()}
         query_params = event.get("queryStringParameters") or {}
-        filename = (headers.get("filename") or query_params.get("filename", "")).strip()
+        filename = headers.get("filename") or query_params.get("filename") or "document.pdf"
+        filename = str(filename).replace(chr(92), "/").rsplit("/", 1)[-1].strip()
+        if not filename.lower().endswith(".pdf") or len(filename) > 160:
+            return error_response(400, "Usa un nombre de archivo .pdf de hasta 160 caracteres.")
 
-        if not filename:
-            filename = "document.pdf"  # Valor por defecto
-
-        # Decodificar el contenido (base64 desde API Gateway binary media types)
+        # API Gateway codifica como base64 el binario que entrega a Lambda.
+        content_type = (headers.get("content-type") or "").lower().split(";", 1)[0].strip()
+        if content_type != "application/pdf" or not event.get("isBase64Encoded", False):
+            return error_response(400, "Envía el PDF como binario con Content-Type: application/pdf.")
         try:
-            if event.get("isBase64Encoded", False):
-                # API Gateway codifica el body como base64
-                file_content_bytes = base64.b64decode(body)
-            else:
-                # Body no codificado - probablemente vacío o texto
-                return error_response(400, "El archivo debe enviarse como binario (PDF o TXT)")
-        except Exception as e:
-            return error_response(400, f"Error al decodificar el archivo: {str(e)}")
-
-        # Determinar el content type basado en el headers
-        content_type = headers.get("content-type", "").lower()
-
-        if content_type not in ["application/pdf", "text/plain"]:
-            return error_response(400, "Content-Type debe ser application/pdf o text/plain")
+            file_content_bytes = base64.b64decode(body, validate=True)
+        except (ValueError, TypeError):
+            return error_response(400, "No se pudo decodificar el PDF.")
+        if not file_content_bytes.startswith(b"%PDF-"):
+            return error_response(400, "La demo admite únicamente PDF.")
+        # Dejar margen para el crecimiento de base64 y los metadatos de la petición.
+        if len(file_content_bytes) > 4 * 1024 * 1024:
+            return error_response(400, "El PDF supera los 4 MiB de la demo.")
 
         # ==================== GENERAR DOCUMENT ID ====================
         document_id = f"doc-{str(uuid.uuid4())[:8]}"
@@ -100,10 +95,10 @@ def lambda_handler(event, context):
                 Body=file_content_bytes,
                 ContentType=content_type,
             )
-            print(f"Documento guardado en S3: {s3_key}")
+            print(f"Documento guardado en S3: {document_id}")
         except Exception as e:
-            print(f"Error al guardar en S3: {str(e)}")
-            return error_response(500, f"Error al guardar documento: {str(e)}")
+            print(f"Error al guardar en S3: {type(e).__name__}")
+            return error_response(500, "Error al guardar el documento en S3.")
 
         # ==================== REGISTRAR EN DYNAMODB ====================
         try:
@@ -123,45 +118,57 @@ def lambda_handler(event, context):
             )
             print(f"Documento registrado en DynamoDB: {document_id}")
         except Exception as e:
-            print(f"Error al registrar en DynamoDB: {str(e)}")
-            return error_response(500, f"Error al registrar documento: {str(e)}")
+            print(f"Error al registrar en DynamoDB: {type(e).__name__}")
+            return error_response(500, "Error al registrar el documento en DynamoDB.")
 
         # ==================== DISPARAR SINCRONIZACION DE BEDROCK KB ====================
+        sync_execution_id = None
         try:
             sync_response = bedrock_agent_client.start_ingestion_job(
                 knowledgeBaseId=KNOWLEDGE_BASE_ID,
                 dataSourceId=DATA_SOURCE_ID,
             )
-            sync_execution_id = sync_response.get("IngestionJob", {}).get("IngestionJobId")
+            sync_execution_id = sync_response["ingestionJob"]["ingestionJobId"]
             print(f"Ingestion job de Bedrock KB iniciado: {sync_execution_id}")
 
-            # Actualizar status en DynamoDB
-            documents_table.update_item(
-                Key={"document_id": document_id},
-                UpdateExpression="SET kb_status = :syncing, kb_sync_id = :sync_id",
-                ExpressionAttributeValues={
-                    ":syncing": "syncing",
-                    ":sync_id": sync_execution_id,
-                },
-            )
         except Exception as e:
-            print(f"Error al disparar ingestion job de Bedrock KB: {str(e)}")
-            # Continuar aunque falle la sincronizacion
+            print(f"No se pudo iniciar la ingesta: {type(e).__name__}")
+
+        if sync_execution_id:
+            try:
+                documents_table.update_item(
+                    Key={"document_id": document_id},
+                    UpdateExpression="SET kb_status = :syncing, kb_sync_id = :sync_id",
+                    ExpressionAttributeValues={
+                        ":syncing": "syncing",
+                        ":sync_id": sync_execution_id,
+                    },
+                )
+            except Exception as e:
+                print(f"No se pudo actualizar el estado de la ingesta: {type(e).__name__}")
 
         # ==================== RESPUESTA ====================
         return success_response(
             201,
             {
-                "message": "Documento subido exitosamente",
+                "message": (
+                    "PDF subido. La sincronización se ha iniciado. Espera a que termine antes de consultar."
+                    if sync_execution_id else
+                    "PDF subido, pero no se pudo iniciar la sincronización. "
+                    "Revisa el historial de la fuente en Bedrock y ejecuta Sync si no hay una ingesta activa. "
+                    "No vuelvas a subir el PDF."
+                ),
                 "document_id": document_id,
                 "filename": filename,
                 "status": "processing",
+                "ingestion_job_id": sync_execution_id,
+                "kb_status": "syncing" if sync_execution_id else "pending",
             },
         )
 
     except Exception as e:
-        print(f"Error no controlado: {str(e)}")
-        return error_response(500, f"Error interno: {str(e)}")
+        print(f"Error no controlado: {type(e).__name__}")
+        return error_response(500, "Error interno.")
 
 
 def decimal_to_obj(obj):
@@ -190,8 +197,8 @@ def list_documents():
 
         return success_response(200, {"documents": items, "count": len(items)})
     except Exception as e:
-        print(f"Error al listar documentos: {str(e)}")
-        return error_response(500, f"Error al listar documentos: {str(e)}")
+        print("Error al listar documentos.")
+        return error_response(500, "Error al listar documentos.")
 
 
 def success_response(status_code, body):
@@ -206,7 +213,6 @@ def success_response(status_code, body):
         },
         "body": json.dumps(body),
     }
-    print(f"Response success: {json.dumps(response)}")
     return response
 
 
@@ -222,5 +228,4 @@ def error_response(status_code, message):
         },
         "body": json.dumps({"error": message}),
     }
-    print(f"Response error: {json.dumps(response)}")
     return response

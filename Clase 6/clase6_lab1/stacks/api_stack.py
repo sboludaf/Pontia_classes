@@ -21,11 +21,14 @@ class ApiStack(cdk.Stack):
         lab_name: str,
         upload_function: lambda_.Function,
         query_function: lambda_.Function,
+        public_demo: bool = False,
         **kwargs
     ):
         super().__init__(scope, construct_id, **kwargs)
         
         self.lab_name = lab_name
+        authorization = (apigateway.AuthorizationType.NONE if public_demo
+                         else apigateway.AuthorizationType.IAM)
         
         # ==================== API GATEWAY ====================
         self.api = apigateway.RestApi(
@@ -33,6 +36,7 @@ class ApiStack(cdk.Stack):
             "RagApi",
             rest_api_name=f"{lab_name}-api",
             description="RAG API con Bedrock Knowledge Base y Bedrock",
+            deploy_options=apigateway.StageOptions(throttling_rate_limit=1, throttling_burst_limit=3),
             binary_media_types=["application/pdf", "application/octet-stream"],
             default_cors_preflight_options=apigateway.CorsOptions(
                 allow_origins=["*"],
@@ -50,7 +54,7 @@ class ApiStack(cdk.Stack):
             upload_function,
             proxy=True,
         )
-        upload_resource.add_method("POST", upload_integration)
+        upload_resource.add_method("POST", upload_integration, authorization_type=authorization)
         
         # ==================== RESOURCE: /query ====================
         query_resource = self.api.root.add_resource("query")
@@ -58,7 +62,7 @@ class ApiStack(cdk.Stack):
             query_function,
             proxy=True,
         )
-        query_resource.add_method("POST", query_integration)
+        query_resource.add_method("POST", query_integration, authorization_type=authorization)
         
         # ==================== RESOURCE: /documents ====================
         documents_resource = self.api.root.add_resource("documents")
@@ -66,7 +70,7 @@ class ApiStack(cdk.Stack):
             upload_function,
             proxy=True,
         )
-        documents_resource.add_method("GET", documents_integration)
+        documents_resource.add_method("GET", documents_integration, authorization_type=authorization)
         
         # ==================== OUTPUTS ====================
         cdk.CfnOutput(

@@ -5,6 +5,7 @@ Enruta requests a los handlers apropiados según el método HTTP
 
 import json
 import os
+import time
 
 
 def lambda_handler(event, context):
@@ -15,10 +16,15 @@ def lambda_handler(event, context):
     - Para /query -> query_handler
     """
     
-    print(f"Router Event: {json.dumps(event)}")
     print(f"Path: {event.get('path', '')}")
     print(f"HTTP Method: {event.get('httpMethod', '')}")
     
+    # Demo temporal de clase, sin credenciales para los asistentes.
+    expires_at = os.environ.get("DEMO_EXPIRES_AT")
+    if expires_at and time.time() >= int(expires_at):
+        return {"statusCode": 410, "headers": {"Access-Control-Allow-Origin": "*", "Content-Type": "application/json"},
+                "body": json.dumps({"error": "La demo de clase ha terminado."})}
+
     # Determinar el handler basado en el path
     path = event.get('path', '')
     

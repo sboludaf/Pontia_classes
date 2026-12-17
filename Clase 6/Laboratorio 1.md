@@ -1,555 +1,237 @@
-# Laboratorio 1: RAG con Bedrock Knowledge Base (AWS CDK)
+# Laboratorio 1: RAG con Bedrock Knowledge Bases (AWS CDK)
 
-## 📋 Resumen del Despliegue
+## 📋 Qué vas a hacer
 
-Este laboratorio despliega una aplicación RAG completa usando **AWS CDK con despliegue stack a stack**:
+Vas a desplegar una web que responde preguntas sobre un PDF. Primero subes el archivo; después esperas a que Bedrock lo indexe; por último, compruebas que la respuesta cita el documento correcto.
 
-1. **Storage Stack** - S3 + DynamoDB (2-3 min)
-2. **Knowledge Base Stack** - Bedrock Knowledge Base + S3 Data Source (5-10 min)
-3. **Lambda Stack** - Upload + Query Functions (2-3 min)
-4. **API Stack** - API Gateway REST (2-3 min)
-5. **Frontend Stack** - S3 Static Hosting (1-2 min)
+> **Antes de empezar:** usa solo tu cuenta de prácticas y documentos ficticios, sin datos personales ni material privado. La web de este ejercicio se abre sin login hasta la hora que configures. OpenSearch Serverless puede seguir generando coste aunque la web deje de aceptar peticiones: **haz la limpieza del último paso**.
 
-**Tiempo total:** ~15-25 minutos
+## 🏗️ Qué se despliega
 
-**Ventaja:** Puedes monitorear cada paso y resolver problemas de forma aislada.
+| Stack | ¿Para qué sirve? |
+| --- | --- |
+| `storage` | S3 guarda los PDF. DynamoDB registra documentos y consultas. |
+| `kb` | Bedrock Knowledge Bases lee S3, Titan Text Embeddings V2 genera los vectores y OpenSearch Serverless los indexa. |
+| `lambdas` | Una función sube el PDF e inicia la ingesta. Otra consulta la base y guarda la respuesta. |
+| `api` | API Gateway conecta la web con las funciones. |
+| `frontend` | S3 privado guarda la web. CloudFront la publica por HTTPS. |
+
+```text
+PDF → Web → API Gateway → Lambda → S3 → Bedrock Knowledge Bases → OpenSearch
+Pregunta → Web → API Gateway → Lambda → Bedrock (recupera y genera) → respuesta y cita
+```
+
+Reserva unos **20–30 minutos** para el despliegue. OpenSearch y CloudFront pueden tardar más que el resto.
 
 ---
 
-## 🏗️ Arquitectura Desplegada
+## 📚 Despliegue paso a paso
 
-### Componentes Principales
+### Paso 1. Abre la carpeta del laboratorio
 
-- **Frontend**: Aplicación web interactiva (HTML/CSS/JavaScript)
-- **API Gateway**: Endpoints REST para upload y query
-- **Lambda Functions**: Procesamiento de documentos y búsqueda RAG
-- **Bedrock Knowledge Base**: Indexación semántica de documentos (reemplaza a Kendra)
-- **Bedrock**: Generación de respuestas con IA (Claude 3 Haiku / modelo configurable)
-- **S3**: Almacenamiento de documentos y frontend estático
-- **DynamoDB**: Metadata de documentos y historial de consultas
-
-### Flujo de Datos
-
-```
-Usuario → Frontend → API Gateway → Lambda → (Bedrock Knowledge Base + Bedrock) → DynamoDB
-```
-
----
-
-## 🚀 Despliegue Rápido (Comando Único)
-
-Para desplegar toda la aplicación de una vez:
+Desde la raíz del repositorio:
 
 ```bash
-# Reemplaza "alumno" con tu nombre o apellido
-cdk deploy --all --app "python3 cdk_app.py --lab-name rag-lab-alumno" --require-approval never
+cd 'Clase 6/clase6_lab1'
+ls cdk.json cdk_app.py requirements.txt
 ```
 
-**Tiempo total:** ~15-25 minutos
+> **✅ Resultado:** ves los tres archivos. Si no aparecen, no ejecutes CDK todavía.
 
----
-
-## 📚 Despliegue Paso a Paso
-
-### Paso 1 – Preparar el archivo ZIP localmente
-
-En este paso, prepararemos el archivo ZIP con el código del proyecto para subirlo a CloudShell.
-
-#### 1.1 – Comprimir la carpeta del proyecto
-
-1. Abre una terminal en tu máquina local.
-2. Navega a la carpeta padre de Laboratorio 1:
+**Si vas a trabajar en CloudShell:** desde la raíz de tu copia local, crea el ZIP con la carpeta correcta:
 
 ```bash
-cd /Users/personal/Projects/Pontia/Clase\ 6
+cd 'Clase 6'
+zip -r rag-lab.zip clase6_lab1 -x '*/.venv/*' '*/cdk.out/*' '*/__pycache__/*'
 ```
 
-3. Crea un archivo ZIP con la carpeta Laboratorio 1:
+En AWS, entra en tu cuenta de prácticas, selecciona **Irlanda (eu-west-1)** y abre **CloudShell → Actions → Upload file**. Sube `rag-lab.zip` y luego ejecuta:
 
 ```bash
-zip -r rag-lab.zip Laboratorio\ 1/
-```
-
-> **👉 Resultado:** Se crea el archivo `rag-lab.zip` en la carpeta Clase 6.
-
----
-
-### Paso 2 – Acceder a AWS CloudShell
-
-1. Abre la consola de AWS en tu navegador.
-2. En la barra superior, busca el icono de **CloudShell** (terminal) o haz clic en el icono de terminal.
-3. Espera a que CloudShell se cargue (puede tardar unos segundos).
-
-> **👉 Resultado:** Tienes una terminal en la nube lista para usar.
-
----
-
-### Paso 3 – Subir el archivo ZIP a CloudShell
-
-#### 3.1 – Usar el gestor de archivos de CloudShell
-
-1. En CloudShell, haz clic en el icono de **Actions** (arriba a la derecha).
-2. Selecciona **Upload file**.
-3. Selecciona el archivo `rag-lab.zip` de tu máquina local.
-4. Espera a que se complete la carga.
-
-> **✅ Resultado esperado:** El archivo ZIP está en CloudShell.
-
-#### 3.2 – Verificar que se subió correctamente
-
-```bash
-ls -lh rag-lab.zip
-```
-
-> **👉 Resultado:** Deberías ver el archivo listado con su tamaño.
-
----
-
-### Paso 4 – Descomprimir y preparar el proyecto
-
-```bash
-# Descomprimir el archivo
 unzip rag-lab.zip
-
-# Navegar a la carpeta del proyecto
-cd Laboratorio\ 1
-
-# Verificar que los archivos están presentes
-ls -la
+cd clase6_lab1
+ls cdk.json cdk_app.py requirements.txt
 ```
 
-> **👉 Resultado:** Ves los archivos `cdk_app.py`, `requirements.txt`, carpetas `stacks/`, `lambdas/`, `frontend/`.
+Si tu CloudShell no tiene Docker operativo o suficiente espacio para empaquetar el laboratorio, continúa en tu terminal local con Docker y el acceso AWS de tu cuenta de prácticas.
 
----
+### Paso 2. Comprueba qué cuenta vas a usar
 
-### Paso 5 – Instalar dependencias en CloudShell
-
-CloudShell ya tiene Python y Node.js instalados. Solo necesitas instalar las dependencias del proyecto:
+En **CloudShell**, CDK usa la cuenta y el rol con los que abriste la consola. En **local**, usa las credenciales de esa terminal: por ejemplo, el perfil indicado por el docente mediante `AWS_PROFILE`. Entrar en AWS desde el navegador no cambia la sesión de tu terminal local. No pegues credenciales ni uses la cuenta de administración de la organización.
 
 ```bash
-# Instalar dependencias Python
-pip install -r requirements.txt
-
-# Instalar AWS CDK CLI (si no está instalado)
-npm install -g aws-cdk
-
-# Verificar que CDK está instalado
-cdk --version
+export AWS_DEFAULT_REGION=eu-west-1
+aws sts get-caller-identity --query '{Cuenta:Account,Rol:Arn}' --output table
 ```
 
-> **✅ Resultado esperado:** Todas las dependencias están instaladas.
+> **✅ Resultado:** la cuenta coincide con la asignada para tu laboratorio. Si no coincide o la sesión ha caducado, detente y cambia de cuenta.
 
----
+No escribas el ID de la cuenta en `cdk.json` ni en `cdk deploy`. En esta guía solo se pasa explícitamente a `cdk bootstrap` cuando es la primera vez en esa cuenta y región. Mantén el mismo perfil al desplegar y al limpiar.
 
-### Paso 6 – Bootstrap del entorno CDK
+### Paso 3. Prepara Python, Node y Docker
 
-El bootstrap prepara tu cuenta AWS para usar CDK:
+Los comandos siguientes son para Bash. Si tu terminal usa otro intérprete, abre Bash antes de copiarlos.
 
 ```bash
-# Obtener tu AWS Account ID
+python3.12 --version
+node --version
+npm --version
+docker info
+```
+
+Si alguno falla, prepara esa dependencia. Para que Docker funcione en local, abre Docker Desktop o arranca tu entorno de contenedores antes de ejecutar CDK. Después:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+npx --yes --package aws-cdk@2.1149.0 cdk --version
+```
+
+> **✅ Resultado:** la CLI muestra la versión **2.1149.0**. El entorno de referencia usa Python 3.12, `aws-cdk-lib==2.279.0` y `cdklabs.generative-ai-cdk-constructs==0.1.323`.
+
+### Paso 4. Comprueba el bootstrap de CDK
+
+```bash
+aws cloudformation describe-stacks --stack-name CDKToolkit \
+  --query 'Stacks[0].StackStatus' --output text
+```
+
+Si el stack existe y está en `CREATE_COMPLETE` o `UPDATE_COMPLETE`, **no hagas bootstrap otra vez**. Si AWS indica que no existe y el docente ha autorizado prepararlo en esa cuenta:
+
+```bash
+ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+npx --yes --package aws-cdk@2.1149.0 cdk bootstrap "aws://${ACCOUNT_ID}/eu-west-1"
+```
+
+> **✅ Resultado:** aparece `CDKToolkit` en CloudFormation. Si aparece «Access denied», pide al docente que lo revise; no cambies tu rol ni despliegues en otra cuenta.
+
+### Paso 5. Pon nombre a tu laboratorio y sintetiza
+
+Cambiar `example` por un identificador corto y único evita tocar los stacks de otra persona. Usa minúsculas, números o guiones; no uses nombres completos.
+
+En la misma terminal Bash donde activaste el entorno virtual:
+
+```bash
+LAB=rag-lab-example
+DEMO_MINUTES=180   # Ajusta al tiempo de tu práctica (1–480 minutos).
+DEMO_EXPIRES_AT=$(python -c 'import sys,time; print(int(time.time()) + int(sys.argv[1])*60)' "$DEMO_MINUTES")
+CDK=(npx --yes --package aws-cdk@2.1149.0 cdk)
+CONTEXTO=(-c "lab_name=$LAB" -c region=eu-west-1 -c upload_frontend=true \
+  -c public_demo=true -c "demo_expires_at=$DEMO_EXPIRES_AT")
+
+"${CDK[@]}" synth "${CONTEXTO[@]}" --output cdk.out --quiet
+"${CDK[@]}" ls --app cdk.out
+```
+
+> **✅ Resultado:** salen cinco stacks cuyo nombre empieza por `rag-lab-example-`: `storage`, `kb`, `lambdas`, `api` y `frontend`. `synth` no crea recursos en AWS. No cambies el nombre ni la caducidad entre pasos y conserva `cdk.out` para el despliegue y la limpieza.
+
+La caducidad se fija en este momento. Asegúrate de que cubre tanto el despliegue como la prueba. El modo sin login es explícito y solo se utiliza en la demo de clase.
+
+### Paso 6. Despliega un stack cada vez
+
+Ejecuta cada bloque por separado. Cuando CDK te pida aprobación para los cambios de permisos, revisa que sea tu cuenta y tu laboratorio antes de aceptar. Si un bloque falla, no continúes con el siguiente.
+
+#### 6.1. Almacenamiento
+
+```bash
+"${CDK[@]}" deploy --app cdk.out --exclusively "${LAB}-storage"
+```
+
+> **✅ Resultado:** se crean el bucket de documentos y las dos tablas de DynamoDB.
+
+#### 6.2. Base de conocimiento
+
+```bash
+"${CDK[@]}" deploy --app cdk.out --exclusively "${LAB}-kb"
+```
+
+> **✅ Resultado:** CloudFormation muestra `KnowledgeBaseId` y `DataSourceId`. La colección de OpenSearch y el índice pueden tardar varios minutos en crearse.
+
+#### 6.3. Funciones Lambda
+
+```bash
+"${CDK[@]}" deploy --app cdk.out --exclusively "${LAB}-lambdas"
+```
+
+> **✅ Resultado:** aparecen las funciones de subida y consulta.
+
+#### 6.4. API Gateway
+
+```bash
+"${CDK[@]}" deploy --app cdk.out --exclusively "${LAB}-api"
+```
+
+> **✅ Resultado:** el stack termina correctamente y muestra `ApiEndpoint`. **Espera antes de publicar la web:** el frontend usa los datos de este stack.
+
+#### 6.5. Frontend
+
+```bash
+"${CDK[@]}" deploy --app cdk.out --exclusively "${LAB}-frontend"
+```
+
+> **✅ Resultado:** después del despliegue de CloudFront aparece `FrontendUrl`. Ábrela en el navegador; deberías ver **RAG Lab**, con las secciones de subida de PDF y chat.
+
+Si perdiste la URL, recupérala desde **CloudFormation → tu stack frontend → Outputs → FrontendUrl**. No uses la URL del bucket S3: el bucket no es público.
+
+### Paso 7. Sube un PDF y espera a que se indexe
+
+1. En la web, elige `data/pontia-example-vx17.pdf` de la carpeta del laboratorio. El fichero de ejemplo no incluye datos reales.
+2. Pulsa **Subir Documento** una sola vez. Si varios alumnos usan la misma web del docente, que suba el PDF solo una persona.
+3. En AWS abre **Bedrock → Knowledge bases**, busca la base por el `KnowledgeBaseId` del paso 6.2 y entra en su **Data source → Sync history**.
+4. Espera al estado **Complete** y comprueba que no hay documentos fallidos.
+
+> **✅ Resultado:** ves el PDF en la web y la sincronización ha terminado sin errores. «Subido» o `processing` no significa «indexado». La comprobación de indexación se hace en Bedrock, no por el texto de la lista de documentos.
+
+Bedrock admite una sola ingesta activa por base de conocimiento y por origen de datos. Si al terminar no aparece un archivo que ya subiste, revisa primero el nombre del archivo y el origen de datos. Si hace falta, inicia **Sync** una vez y espera; no vuelvas a cargar el mismo PDF por cada intento. [Cuotas de Bedrock](https://docs.aws.amazon.com/general/latest/gr/bedrock.html).
+
+### Paso 8. Pregunta y comprueba la cita
+
+1. Escribe: **«¿Cada cuántos días se revisa VX-17? Responde en español y cita el documento»**.
+2. Pulsa **Enviar**. La respuesta debe decir **37 días** y citar el PDF que acabas de subir. Abre el PDF y comprueba el dato.
+3. Pregunta: **«¿Cuál es el precio de VX-17? Si el PDF no lo indica, di que no consta»**. El precio no aparece. Si la respuesta da una cifra, el ejercicio no queda validado.
+
+> **✅ Resultado:** una respuesta respaldada por una cita y otra que reconoce que falta el dato. Que haya una cita no significa que el texto citado respalde cualquier afirmación.
+
+### Paso 9. Mira las piezas en AWS
+
+- **CloudFormation → Outputs:** identifica los nombres y los enlaces de tus recursos.
+- **S3 → Bucket de documentos → `documents/`:** está el PDF original.
+- **Bedrock → Sync history:** está el trabajo de indexación. En la consulta, Bedrock usa el perfil europeo de **Amazon Nova 2 Lite** para generar la respuesta.
+- **DynamoDB → Explore items:** la tabla de documentos guarda el fichero y el identificador de ingesta; la tabla de consultas guarda pregunta, respuesta y citas. Su clave es `query_id` + `timestamp`.
+- **CloudWatch → Log groups:** revisa los grupos de tus funciones `-upload` y `-query` si la web da error. No compartas logs que contengan información sensible.
+
+### Paso 10. Borra tu laboratorio
+
+Comprueba de nuevo la cuenta y el nombre del prefijo antes de destruir recursos. Usa el **mismo `cdk.out`** del paso 5. Si un stack no llegó a crearse, omite ese nombre y borra los que sí existen, en este orden:
+
+```bash
 aws sts get-caller-identity --query Account --output text
-
-# Bootstrap (reemplaza ACCOUNT_ID con tu ID)
-cdk bootstrap aws://ACCOUNT_ID/eu-west-1
+printf '%s\n' "$LAB"
+"${CDK[@]}" destroy --app cdk.out --exclusively "${LAB}-frontend"
+"${CDK[@]}" destroy --app cdk.out --exclusively "${LAB}-api"
+"${CDK[@]}" destroy --app cdk.out --exclusively "${LAB}-lambdas"
+"${CDK[@]}" destroy --app cdk.out --exclusively "${LAB}-kb"
+"${CDK[@]}" destroy --app cdk.out --exclusively "${LAB}-storage"
 ```
 
-> **👉 Explicación:** Esto crea un bucket S3 y otros recursos necesarios para que CDK funcione en tu cuenta.
-
-> **✅ Resultado esperado:** Ves un mensaje indicando que el bootstrap se completó.
+> **✅ Resultado:** CloudFormation no muestra stacks activos con el prefijo de tu laboratorio. En **OpenSearch Service → Serverless → Collections**, comprueba que la colección de tu stack `-kb` se eliminó. Si algo sigue activo o falla el borrado, avisa al docente. No borres `CDKToolkit` ni los stacks de otras personas.
 
 ---
 
-### Paso 7 – Configurar tu nombre en cdk.json
-
-Antes de desplegar, edita el fichero `cdk.json` y cambia `lab_name` con tu nombre o apellido:
-
-```json
-{
-  "app": "python3 cdk_app.py",
-  "context": {
-    "lab_name": "rag-lab-alumno",
-    "region": "eu-west-1",
-    "upload_frontend": false
-  }
-}
-```
-
-> **👉** Cambia `rag-lab-alumno` por algo único, por ejemplo `rag-lab-garcia`. Esto evita colisiones de nombres en S3 y DynamoDB.
-
----
-
-### Paso 8 – Desplegar Stack a Stack
-
-Desplegaremos la infraestructura paso a paso. Los parámetros se leen automáticamente de `cdk.json`.
-
-#### 8.1 – Desplegar Storage Stack
-
-```bash
-cdk deploy rag-lab-alumno-storage --require-approval never
-```
-
-> **💡 Nota:** El nombre del stack debe coincidir con el `lab_name` de `cdk.json` + `-storage`.
-
-**Qué se crea:**
-- S3 Bucket para documentos: `rag-lab-alumno-documents-{ACCOUNT_ID}`
-- DynamoDB Table: `rag-lab-alumno-documents`
-- DynamoDB Table: `rag-lab-alumno-queries`
-
-**Tiempo:** ~2-3 minutos
-
-> **✅ Resultado:** Storage desplegado correctamente.
-
-#### 8.2 – Desplegar Knowledge Base Stack
-
-```bash
-cdk deploy rag-lab-alumno-storage rag-lab-alumno-kb --require-approval never
-```
-
-**Qué se crea:**
-- Bedrock Knowledge Base: `rag-lab-alumno-kb` con embeddings Titan Embed Text v2
-- OpenSearch Serverless collection e índice vectorial (creados automáticamente por el construct)
-- S3 Data Source: `rag-lab-alumno-documents` apuntando al prefijo `documents/`
-
-**Tiempo:** ~5-10 minutos (OpenSearch Serverless y Bedrock Knowledge Base tardan más en crearse)
-
-> **✅ Resultado:** Knowledge Base creada y lista para indexar documentos.
-
-#### 8.3 – Desplegar Lambda Stack
-
-```bash
-cdk deploy rag-lab-alumno-storage rag-lab-alumno-kb rag-lab-alumno-lambdas --require-approval never
-```
-
-**Qué se crea:**
-- Lambda Function: `rag-lab-alumno-upload` - Procesa uploads de PDF y lanza ingestion job
-- Lambda Function: `rag-lab-alumno-query` - Búsqueda + generación con Bedrock Knowledge Base
-- IAM Role con permisos para S3, DynamoDB, Bedrock Agent y Bedrock Agent Runtime
-
-**Tiempo:** ~2-3 minutos
-
-> **✅ Resultado:** Lambda Functions desplegadas y configuradas.
-
-#### 8.4 – Desplegar API Stack
-
-```bash
-cdk deploy rag-lab-alumno-storage rag-lab-alumno-kb rag-lab-alumno-lambdas rag-lab-alumno-api --require-approval never
-```
-
-**Qué se crea:**
-- API Gateway: `rag-lab-alumno-api`
-- Endpoints:
-  - `POST /upload` - Subir documento
-  - `POST /query` - Realizar búsqueda
-  - `GET /documents` - Listar documentos
-- CORS habilitado
-
-**Tiempo:** ~2-3 minutos
-
-> **✅ Resultado:** API Gateway completamente funcional.
-
----
-
-### Paso 9 – Desplegar Frontend Stack
-
-Ahora que el backend está completamente desplegado, subiremos el frontend. Primero pon `upload_frontend` a `true` en `cdk.json`:
-
-```json
-{
-  "app": "python3 cdk_app.py",
-  "context": {
-    "lab_name": "rag-lab-alumno",
-    "region": "eu-west-1",
-    "upload_frontend": true
-  }
-}
-```
-
-Luego despliega todos los stacks a la vez:
-
-```bash
-cdk deploy --all --require-approval never
-```
-
-Este comando:
-- Crea S3 Bucket para frontend: `rag-lab-alumno-frontend-{ACCOUNT_ID}`
-- Sube el frontend (`index.html`, `styles.css`, `app.js`) al bucket S3
-- Inyecta automáticamente la URL del API Gateway en el frontend
-- Configura el website hosting en S3
-
-**Qué se crea:**
-- Website configuration en S3
-- Archivos frontend subidos con preguntas sugeridas
-- `config.json` con la URL del API Gateway
-
-**Tiempo:** ~1-2 minutos
-
-> **✅ Resultado:** Frontend está subido al bucket S3 y listo para usar.
-
----
-
-### Paso 9 – Acceder a la aplicación
-
-1. Abre tu navegador web.
-2. Ve a la **FrontendUrl** que obtuviste en el despliegue:
-   ```
-   http://rag-lab-alumno-frontend-ACCOUNT_ID.s3-website-eu-west-1.amazonaws.com
-   ```
-3. Deberías ver la interfaz de la aplicación RAG con:
-   - Panel de upload de documentos
-   - Chat interactivo con preguntas sugeridas
-   - Listado de documentos procesados
-
-> **✅ Resultado esperado:** La aplicación carga correctamente.
-
----
-
-### Paso 10 – Probar la aplicación
-
-#### 10.1 – Subir un documento PDF
-
-1. En el panel **📄 Subir Documentos**:
-   - Arrastra un PDF o haz clic para seleccionar
-   - Haz clic en **Subir Documento**
-2. Abre la consola del navegador (F12) para ver los logs.
-
-> **✅ Resultado esperado:**
-> - El documento se sube a S3
-> - Se registra en DynamoDB con status "processing"
-> - Lambda lanza un *ingestion job* en Bedrock Knowledge Base
-> - El estado cambiará a "completed" una vez finalice la indexación
-
-#### 10.2 – Realizar una búsqueda
-
-> **⚠️ Importante:** Bedrock Knowledge Base necesita unos minutos para indexar el documento tras subirlo. Puedes revisar el estado en la consola de Bedrock → Knowledge bases → Data source → Sync history.
-
-1. En el panel **💬 Chat RAG**:
-   - Usa las preguntas sugeridas o escribe tu propia pregunta
-   - Ejemplo: "¿Cuál es la tasa de desempleo juvenil en España?"
-2. Haz clic en **Enviar** o presiona Enter.
-3. La aplicación consulta Bedrock Knowledge Base y genera la respuesta con Bedrock.
-
-> **✅ Resultado esperado:**
-> - Bedrock KB recupera los fragmentos de documentos más relevantes
-> - Bedrock genera una respuesta contextualizada
-> - Se muestra la respuesta con fuentes citadas
-
----
-
-## 🧭 Navegación por Servicios AWS
-
-### 📊 ¿Qué Hemos Desplegado?
-
-#### 1. **Frontend - Interfaz de Usuario**
-- **Propósito**: Aplicación web interactiva para usuarios finales
-- **Tecnología**: HTML5, CSS3, JavaScript vanilla
-- **Funcionalidades**:
-  - Upload de documentos PDF con drag & drop
-  - Chat RAG con preguntas sugeridas predefinidas
-  - Listado de documentos con estado en tiempo real
-  - Diseño responsive y moderno
-- **Ubicación**: S3 Static Website Hosting
-
-#### 2. **API Gateway - Puerta de Entrada**
-- **Propósito**: Exponer endpoints REST para la aplicación
-- **Endpoints**:
-  - `POST /upload` - Procesa uploads de archivos PDF
-  - `POST /query` - Realiza búsquedas RAG con IA
-  - `GET /documents` - Lista todos los documentos
-- **Características**: CORS habilitado, integración con Lambda
-
-#### 3. **Lambda Functions - Lógica de Negocio**
-- **Upload Lambda**:
-  - Procesa archivos PDF subidos
-  - Guarda en S3 y registra metadata en DynamoDB
-  - Lanza un `StartIngestionJob` en Bedrock Knowledge Base
-- **Query Lambda**:
-  - Consulta Bedrock Knowledge Base con `RetrieveAndGenerate`
-  - Recibe respuestas con citas de fuentes
-  - Guarda historial en DynamoDB
-
-#### 4. **Bedrock Knowledge Base - Búsqueda Semántica**
-- **Propósito**: Indexación y búsqueda semántica de documentos (reemplaza a Amazon Kendra)
-- **Configuración**:
-  - Modelo de embeddings: `Amazon Titan Embed Text v2`
-  - Vector store: OpenSearch Serverless (creado automáticamente)
-  - Data Source S3 con prefijo `documents/`
-  - Sincronización manual o mediante ingestion job desde Lambda
-- **Ventaja**: Integración nativa con Bedrock para retrieve + generate
-
-#### 5. **Bedrock - Generación de IA**
-- **Propósito**: Generación de respuestas con lenguaje natural
-- **Modelo**: `Amazon Nova 2 Lite` (versión del inference profile `eu.amazon.nova-2-lite-v1:0`, configurable en `lambdas/query_handler.py`)
-- **Función**: Procesa el contexto recuperado por Bedrock KB y genera respuestas coherentes
-
-> **Nota sobre modelos:** Muchas regiones de AWS (incluido `eu-west-1`) requieren usar el **ID del inference profile** en lugar del ID del foundation model para evitar errores de *on-demand throughput*. El valor por defecto usa el inference profile `eu.amazon.nova-2-lite-v1:0`. Si necesitas cambiarlo, busca primero los perfiles disponibles con `aws bedrock list-inference-profiles --region eu-west-1` y actualiza `GENERATION_MODEL_ID` en `lambdas/query_handler.py`.
-
-#### 6. **S3 - Almacenamiento**
-- **Bucket de Documentos**: Almacena archivos PDF originales
-- **Bucket de Frontend**: Hosting de archivos web estáticos
-- **Características**: Versioning, lifecycle policies, acceso privado
-
-#### 7. **DynamoDB - Base de Datos**
-- **Tabla de Documentos**: Metadata, estado, rutas S3
-- **Tabla de Queries**: Historial de búsquedas, respuestas, timestamps
-- **Ventajas**: Escalable, serverless, baja latencia
-
-### 🔍 Cómo Navegar y Verificar los Servicios
-
-#### AWS Management Console
-
-1. **CloudFormation**
-   - Busca los stacks: `rag-lab-alumno-storage`, `rag-lab-alumno-kb`, etc.
-   - Revisa los outputs y recursos creados
-
-2. **S3**
-   - Bucket: `rag-lab-alumno-documents-{ACCOUNT_ID}`
-   - Revisa carpeta `documents/` para los PDFs subidos
-   - Bucket: `rag-lab-alumno-frontend-{ACCOUNT_ID}`
-   - Verifica archivos `index.html`, `styles.css`, `app.js`
-
-3. **DynamoDB**
-   - Tabla: `rag-lab-alumno-documents` - metadata de archivos
-   - Tabla: `rag-lab-alumno-queries` - historial de búsquedas
-
-4. **Lambda**
-   - Función: `rag-lab-alumno-upload` - logs de procesamiento
-   - Función: `rag-lab-alumno-query` - logs de búsquedas RAG
-
-5. **API Gateway**
-   - API: `rag-lab-alumno-api` - endpoints y configuración
-   - Testea los endpoints directamente desde la consola
-
-6. **Bedrock → Knowledge bases**
-   - Knowledge Base: `rag-lab-alumno-kb`
-   - Revisa el estado, el data source y el historial de sincronizaciones
-
-7. **CloudWatch**
-   - Logs de Lambda para debugging
-   - Métricas de rendimiento y errores
-
-#### Comandos AWS CLI Útiles
-
-```bash
-# Verificar Knowledge Base
-data_source_id=$(aws cloudformation describe-stacks \
-  --stack-name rag-lab-alumno-kb \
-  --query 'Stacks[0].Outputs[?OutputKey==`DataSourceId`].OutputValue' \
-  --output text --region eu-west-1)
-kb_id=$(aws cloudformation describe-stacks \
-  --stack-name rag-lab-alumno-kb \
-  --query 'Stacks[0].Outputs[?OutputKey==`KnowledgeBaseId`].OutputValue' \
-  --output text --region eu-west-1)
-
-# Listar ingestion jobs
-aws bedrock-agent list-ingestion-jobs \
-  --knowledge-base-id "$kb_id" \
-  --data-source-id "$data_source_id" \
-  --region eu-west-1
-
-# Listar documentos en DynamoDB
-aws dynamodb scan --table-name rag-lab-alumno-documents --region eu-west-1
-
-# Ver historial de consultas
-aws dynamodb scan --table-name rag-lab-alumno-queries --region eu-west-1
-
-# Revisar logs de Lambda
-aws logs tail /aws/lambda/rag-lab-alumno-query --follow --region eu-west-1
-```
-
-### 🎯 Flujo Completo de una Consulta RAG
-
-1. **Usuario** escribe pregunta en el frontend
-2. **Frontend** envía a API Gateway (`POST /query`)
-3. **API Gateway** invoca Lambda Query
-4. **Lambda** llama a `bedrock-agent-runtime.retrieve_and_generate` con la Knowledge Base
-5. **Bedrock Knowledge Base** recupera fragmentos relevantes de los documentos indexados
-6. **Bedrock** genera respuesta contextualizada con citas
-7. **Lambda** guarda consulta en DynamoDB
-8. **Frontend** muestra respuesta con fuentes
-
----
-
-## 🔧 Troubleshooting
-
-### Error: "SSM parameter /cdk-bootstrap/hnb659fds/version not found"
-
-**Solución:** Ejecutar bootstrap primero:
-```bash
-cdk bootstrap aws://ACCOUNT_ID/eu-west-1
-```
-
-### Error: "Bedrock model not found" / "Model is marked by provider as Legacy" / "on-demand throughput isn’t supported"
-
-**Solución:** Verifica que Bedrock esté habilitado en tu región:
-```bash
-aws bedrock list-foundation-models --region eu-west-1
-aws bedrock list-inference-profiles --region eu-west-1
-```
-
-Asegúrate de tener acceso concedido a:
-- `Amazon Titan Embed Text v2` (embeddings)
-- El modelo de generación configurado en `lambdas/query_handler.py`
-
-En `eu-west-1`, muchos modelos requieren el **ID del inference profile** (p. ej. `eu.amazon.nova-2-lite-v1:0`). Si ves errores de *Legacy* o *on-demand throughput*, actualiza `GENERATION_MODEL_ID` en `lambdas/query_handler.py` con un inference profile activo y redepliega:
-```bash
-cdk deploy --all --app "python3 cdk_app.py --lab-name rag-lab-alumno --stack lambdas"
-```
-
-### Bedrock Knowledge Base no indexa documentos
-
-**Solución:** Lanza la sincronización manualmente desde la consola de Bedrock:
-1. Bedrock → Knowledge bases → `rag-lab-alumno-kb`
-2. Selecciona el Data Source
-3. Haz clic en **Sync**
-
-O usa AWS CLI:
-```bash
-aws bedrock-agent start-ingestion-job \
-  --knowledge-base-id KB_ID \
-  --data-source-id DATA_SOURCE_ID \
-  --region eu-west-1
-```
-
-### La aplicación no carga
-
-**Solución:** Recarga la página con Ctrl+Shift+R para limpiar la caché del navegador.
-
-### Error de Lambda con Decimal
-
-**Solución:** El código ya incluye manejo de tipos Decimal de DynamoDB.
-
----
-
-## 🧹 Limpieza (Opcional)
-
-Para eliminar todos los recursos creados:
-
-```bash
-cdk destroy --app "python3 cdk_app.py --lab-name rag-lab-alumno"
-```
-
-> **👉 Nota:** CDK eliminará automáticamente todos los recursos (Knowledge Base, OpenSearch Serverless, Lambda, DynamoDB, API Gateway, S3, IAM roles, etc.).
-
----
-
-## 🎓 Resultado Esperado
-
-Al finalizar este laboratorio, cada alumno debe haber:
-
-- ✅ **Desplegado** una aplicación RAG completa con AWS CDK
-- ✅ **Configurado** Bedrock Knowledge Base para búsqueda semántica
-- ✅ **Integrado** Bedrock para generación de respuestas
-- ✅ **Creado** una interfaz web moderna con preguntas sugeridas
-- ✅ **Procesado** documentos PDF con metadata en DynamoDB
-- ✅ **Implementado** búsqueda RAG con fuentes citadas
-- ✅ **Verificado** todos los servicios AWS desplegados
-- ✅ **Comprendido** la arquitectura serverless y sus interacciones
-- ✅ **Aprendido** a usar AWS CDK para infraestructura como código
-- ✅ **Entendido** la integración de múltiples servicios AWS
-
-### 🚀 **Aplicación RAG 100% Funcional**
-
-**Frontend**: http://rag-lab-alumno-frontend-{ACCOUNT_ID}.s3-website-eu-west-1.amazonaws.com  
-**API**: https://{api-id}.execute-api.eu-west-1.amazonaws.com/prod/
-
-La aplicación está lista para producción con todas las funcionalidades RAG implementadas.
+## 🔧 Si algo falla
+
+| Lo que ves | Qué comprobar |
+| --- | --- |
+| `Cloud assembly schema version mismatch` | Confirma que el entorno virtual está activado y usa la CLI fijada con `npx`, no una versión global vieja de `cdk`. |
+| Fallo al empaquetar el índice de OpenSearch en Docker | Comprueba `docker info`. En macOS con Colima puede hacer falta un `TMPDIR` dentro de una carpeta compartida con Docker; para empaquetar para x86, usa `DOCKER_DEFAULT_PLATFORM=linux/amd64` si tu motor lo admite. Repite el paso 5. |
+| Falta el parámetro `/cdk-bootstrap/hnb659fds/version` | Revisa que estás en la cuenta y región correctas; consulta el paso 4. |
+| CloudFormation indica que falta un `export` | Comprueba que acabó el stack anterior. Si estás actualizando un stack, no sintetices un árbol reducido con `-c stack=…`: conserva los cinco stacks en el ensamblado. |
+| La web devuelve 403 al abrirse | Espera a que el stack de frontend termine y abre su salida `FrontendUrl`, no la URL de S3. |
+| HTTP 429 | Espera unos segundos y vuelve a intentar. En la demo compartida, no enviéis varias peticiones a la vez. El límite de tráfico no es un tope de factura. |
+| La web dice que la demo ha terminado | Ha pasado la hora configurada. Si vais a seguir, vuelve a sintetizar con una nueva hora y actualiza el stack de Lambdas usando el ensamblado completo. Si ya no vas a usarla, borra el laboratorio. |
+| Bedrock no responde o indica un error de modelo | Revisa primero `Sync history`. Luego confirma con el docente que la cuenta puede usar Titan Text Embeddings V2 y el perfil `eu.amazon.nova-2-lite-v1:0`. La respuesta debe citar el PDF, no mostrar solo que existe. |
+
+## 🎓 Resultado final
+
+Has desplegado la cadena completa con CDK y distinguido tres cosas: **archivo subido**, **archivo indexado** y **respuesta respaldada por una fuente**. El ejercicio termina cuando has comprobado ambas preguntas y retirado tus recursos.

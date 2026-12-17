@@ -30,11 +30,14 @@ class LambdaStack(cdk.Stack):
         data_source_id: str,
         knowledge_base_arn: str,
         data_source_arn: str,
+        demo_expires_at: int | None = None,
         **kwargs
     ):
         super().__init__(scope, construct_id, **kwargs)
 
         self.lab_name = lab_name
+        demo_env = ({"DEMO_EXPIRES_AT": str(demo_expires_at)}
+                    if demo_expires_at is not None else {})
 
         # ==================== IAM ROLE PARA LAMBDAS ====================
         lambda_role = iam.Role(
@@ -78,32 +81,28 @@ class LambdaStack(cdk.Stack):
             )
         )
 
-        # Permisos Bedrock Agent Runtime: retrieve + retrieve_and_generate sobre la KB
-        lambda_role.add_to_policy(
-            iam.PolicyStatement(
-                effect=iam.Effect.ALLOW,
-                actions=[
-                    "bedrock:Retrieve",
-                    "bedrock:RetrieveAndGenerate",
-                ],
-                resources=[knowledge_base_arn],
-            )
-        )
+        lambda_role.add_to_policy(iam.PolicyStatement(actions=["dynamodb:UpdateItem"], resources=[documents_table.table_arn]))
 
-        # Permisos para usar inference profiles de Bedrock (necesario para modelos como Nova/Claude en eu-west-1)
-        lambda_role.add_to_policy(
-            iam.PolicyStatement(
-                effect=iam.Effect.ALLOW,
-                actions=[
-                    "bedrock:GetInferenceProfile",
-                    "bedrock:InvokeModel",
-                ],
-                resources=[
-                    f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/*",
-                    f"arn:aws:bedrock:{self.region}::foundation-model/*",
-                ],
-            )
-        )
+        # Retrieve admite el ARN de la base; RetrieveAndGenerate no admite
+        # permisos IAM a nivel de recurso. La Lambda fija la KB por entorno.
+        lambda_role.add_to_policy(iam.PolicyStatement(
+            actions=["bedrock:Retrieve"], resources=[knowledge_base_arn],
+        ))
+        lambda_role.add_to_policy(iam.PolicyStatement(
+            actions=["bedrock:RetrieveAndGenerate"], resources=["*"],
+            conditions={"StringEquals": {"aws:RequestedRegion": self.region}},
+        ))
+        generation_profile = f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/eu.amazon.nova-2-lite-v1:0"
+        generation_models = [
+            f"arn:aws:bedrock:{region}::foundation-model/amazon.nova-2-lite-v1:0"
+            for region in ("eu-north-1", "eu-west-3", "eu-south-1", "eu-south-2", "eu-west-1", "eu-central-1")
+        ]
+        lambda_role.add_to_policy(iam.PolicyStatement(
+            actions=["bedrock:GetInferenceProfile"], resources=[generation_profile],
+        ))
+        lambda_role.add_to_policy(iam.PolicyStatement(
+            actions=["bedrock:InvokeModel"], resources=[generation_profile, *generation_models],
+        ))
 
         # Permisos Bedrock Agent: iniciar sincronizacion del data source
         lambda_role.add_to_policy(
@@ -118,15 +117,6 @@ class LambdaStack(cdk.Stack):
             )
         )
 
-        # Permisos para invocar modelos base de Bedrock (generation)
-        lambda_role.add_to_policy(
-            iam.PolicyStatement(
-                effect=iam.Effect.ALLOW,
-                actions=["bedrock:InvokeModel"],
-                resources=["*"],
-            )
-        )
-
         # ==================== LAMBDA: UPLOAD HANDLER ====================
         self.upload_function = lambda_.Function(
             self,
@@ -138,6 +128,7 @@ class LambdaStack(cdk.Stack):
             timeout=Duration.seconds(60),
             memory_size=512,
             environment={
+                **demo_env,
                 "DOCUMENTS_BUCKET": documents_bucket.bucket_name,
                 "DOCUMENTS_TABLE": documents_table.table_name,
                 "KNOWLEDGE_BASE_ID": knowledge_base_id,
@@ -160,8 +151,10 @@ class LambdaStack(cdk.Stack):
             timeout=Duration.seconds(60),
             memory_size=512,
             environment={
+                **demo_env,
                 "DOCUMENTS_TABLE": documents_table.table_name,
                 "QUERIES_TABLE": queries_table.table_name,
+                "BEDROCK_GENERATION_PROFILE_ARN": generation_profile,
                 "KNOWLEDGE_BASE_ID": knowledge_base_id,
             },
             code=lambda_.Code.from_asset(
