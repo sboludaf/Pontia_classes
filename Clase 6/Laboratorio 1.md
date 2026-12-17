@@ -27,208 +27,91 @@ Reserva unos **20–30 minutos** para el despliegue. OpenSearch y CloudFront pue
 
 ## 📚 Despliegue paso a paso
 
-### Paso 1. Abre la carpeta del laboratorio
+### Paso 1. Abre CloudShell y baja el repositorio
 
-**Si usas CloudShell (no necesitas instalar Docker en tu ordenador):** entra en la cuenta de prácticas, selecciona **Irlanda (eu-west-1)** y abre **CloudShell**. Primero prepara la carpeta temporal y comprueba la cuenta:
+Entra en tu cuenta de prácticas, selecciona **Irlanda (eu-west-1)** y abre **CloudShell**. Comprueba que la cuenta que muestra este comando es la que te ha asignado el docente:
 
 ```bash
 export AWS_DEFAULT_REGION=eu-west-1
-aws sts get-caller-identity --query '{Cuenta:Account,Rol:Arn}' --output table
-export LAB_WORKDIR="$(mktemp -d /tmp/pontia-clase6.XXXXXX)"
+aws sts get-caller-identity --query Account --output text
+```
+
+Si coincide, pega este bloque. Clona el repositorio la primera vez y hace `git pull` si ya lo tienes:
+
+```bash
+export LAB_WORKDIR="${LAB_WORKDIR:-/tmp/pontia-clase6}"
 mkdir -p "$LAB_WORKDIR/tmp"
 export TMPDIR="$LAB_WORKDIR/tmp"
 export npm_config_cache="$LAB_WORKDIR/npm"
 export JSII_RUNTIME_PACKAGE_CACHE=disabled
-export LAB_PYTHON=python3
-```
 
-Si la cuenta no coincide con la asignada, detente. Después, elige **una** de estas dos formas de descargar el código.
-
-**Desde S3 (cuenta de clase IA0526).** Si estás en IA0526 y tu rol puede leer el bucket privado, copia el bloque tal cual. La ruta se calcula con el ID de tu sesión de AWS:
-
-```bash
-LAB_ACCOUNT="$(aws sts get-caller-identity --query Account --output text)" &&
-  LAB_S3_URI="s3://pontia-ia0526-labs-${LAB_ACCOUNT}-euw1/clase-06/pontia-clase6-lab1-30bbc04.zip" &&
-  aws s3 cp "$LAB_S3_URI" "$LAB_WORKDIR/laboratorio.zip" --region eu-west-1 --only-show-errors &&
-  unzip -q "$LAB_WORKDIR/laboratorio.zip" -d "$LAB_WORKDIR" &&
-  cd "$LAB_WORKDIR/clase6_lab1"
-```
-
-El ZIP lleva el código y el PDF de ejemplo. No lleva credenciales, dependencias instaladas ni `cdk.out`. Si estás en otra cuenta, usa GitHub directamente. Si S3 devuelve `AccessDenied`, usa también la alternativa de GitHub. No cambies los permisos del bucket.
-
-**Desde GitHub, si no tienes acceso al ZIP:**
-
-```bash
-git clone --depth 1 --filter=blob:none --sparse https://github.com/sboludaf/Pontia_classes.git "$LAB_WORKDIR/repo" &&
-  git -C "$LAB_WORKDIR/repo" sparse-checkout set 'Clase 6' &&
-  cd "$LAB_WORKDIR/repo/Clase 6/clase6_lab1"
-```
-
-Comprueba que estás en la carpeta correcta y que hay espacio para Docker:
-
-```bash
-df -h "$HOME" /tmp /var/lib/docker
-ls cdk.json cdk_app.py requirements.txt
-```
-
-> **✅ Resultado:** ves los tres archivos y tienes espacio libre en `/tmp` y en `/var/lib/docker`. CloudShell tiene [1 GB de almacenamiento persistente en `$HOME`](https://docs.aws.amazon.com/cloudshell/latest/userguide/vm-specs.html). Por eso el código, el entorno Python, la caché y `cdk.out` se quedan en `/tmp`, que es temporal. El ajuste de JSII evita que CDK intente usar una caché que CloudShell puede rechazar por los permisos de su directorio padre.
-
-Mantén abierta esa sesión hasta terminar. Si la sesión se pierde, comprueba los stacks en CloudFormation antes de volver a desplegar. Si Docker da `no space left on device` o no está operativo, avisa al docente antes de repetir el despliegue.
-
-**Si usas tu terminal local:** desde la raíz de tu copia del repositorio:
-
-```bash
-export LAB_PYTHON=python3.12
-cd 'Clase 6/clase6_lab1'
-ls cdk.json cdk_app.py requirements.txt
-```
-
-> **✅ Resultado:** ves los tres archivos. Si no aparecen, no ejecutes CDK todavía.
-
-### Paso 2. Comprueba qué cuenta vas a usar
-
-En **CloudShell**, CDK usa la cuenta y el rol con los que abriste la consola. En **local**, usa las credenciales de esa terminal: por ejemplo, el perfil indicado por el docente mediante `AWS_PROFILE`. Entrar en AWS desde el navegador no cambia la sesión de tu terminal local. No pegues credenciales ni uses la cuenta de administración de la organización.
-
-```bash
-export AWS_DEFAULT_REGION=eu-west-1
-aws sts get-caller-identity --query '{Cuenta:Account,Rol:Arn}' --output table
-```
-
-> **✅ Resultado:** la cuenta coincide con la asignada para tu laboratorio. Si no coincide o la sesión ha caducado, detente y cambia de cuenta.
-
-No escribas el ID de la cuenta en `cdk.json` ni en `cdk deploy`. En esta guía solo se pasa explícitamente a `cdk bootstrap` cuando es la primera vez en esa cuenta y región. Mantén el mismo perfil al desplegar y al limpiar.
-
-### Paso 3. Prepara Python, Node y Docker
-
-Los comandos siguientes son para Bash. Si tu terminal usa otro intérprete, abre Bash antes de copiarlos.
-
-```bash
-"$LAB_PYTHON" --version
-node --version
-npm --version
-docker info
-```
-
-Si alguno falla, prepara esa dependencia. Para que Docker funcione en local, abre Docker Desktop o arranca tu entorno de contenedores antes de ejecutar CDK. Después:
-
-```bash
-"$LAB_PYTHON" -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-npx --yes --package aws-cdk@2.1149.0 cdk --version
-```
-
-> **✅ Resultado:** la CLI muestra la versión **2.1149.0**. En local se usa Python 3.12. En CloudShell usa el `python3` preinstalado (3.13 en el entorno probado). Las dependencias fijadas son `aws-cdk-lib==2.279.0` y `cdklabs.generative-ai-cdk-constructs==0.1.323`.
-
-### Paso 4. Comprueba el bootstrap de CDK
-
-```bash
-aws cloudformation describe-stacks --stack-name CDKToolkit \
-  --query 'Stacks[0].StackStatus' --output text
-```
-
-Si el stack existe y está en `CREATE_COMPLETE` o `UPDATE_COMPLETE`, **no hagas bootstrap otra vez**. Si AWS indica que no existe y el docente ha autorizado prepararlo en esa cuenta:
-
-```bash
-ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-npx --yes --package aws-cdk@2.1149.0 cdk bootstrap "aws://${ACCOUNT_ID}/eu-west-1"
-```
-
-> **✅ Resultado:** aparece `CDKToolkit` en CloudFormation. Si aparece «Access denied», pide al docente que lo revise; no cambies tu rol ni despliegues en otra cuenta.
-
-### Paso 5. Pon nombre a tu laboratorio y sintetiza
-
-Usa el **identificador único que te ha asignado el docente**, de 2 a 8 letras minúsculas o números. No uses tu nombre completo. Los laboratorios `rag-lab-example` y `rag-lab-cloudshell` están reservados para el docente.
-
-En la misma terminal Bash donde activaste el entorno virtual, pega el bloque y escribe tu identificador cuando lo pida:
-
-```bash
-unset LAB LAB_ACCOUNT
-CDK=(npx --yes --package aws-cdk@2.1149.0 cdk)
-
-lab_cdk() {
-  local actual
-  if ! [[ ${LAB:-} =~ ^rag-lab-a[a-z0-9]{2,8}$ ]] || [[ ${LAB:-} == rag-lab-aexample ]]; then
-    printf '%s\n' 'No hay un nombre de alumno válido. Vuelve al paso 5.' >&2
-    return 1
-  fi
-  actual=$(aws sts get-caller-identity --query Account --output text) || return 1
-  if [[ $actual != "${LAB_ACCOUNT:-}" ]]; then
-    printf '%s\n' 'Ha cambiado la cuenta de AWS. No continúes hasta volver a la cuenta de prácticas.' >&2
-    return 1
-  fi
-  "${CDK[@]}" "$@"
-}
-
-if ! read -r -p 'Identificador de alumno asignado: ' ALUMNO ||
-   ! [[ $ALUMNO =~ ^[a-z0-9]{2,8}$ ]] || [[ $ALUMNO == example ]]; then
-  printf '%s\n' 'Identificador vacío, no válido o reservado. Repite el paso 5.' >&2
-elif LAB_ACCOUNT=$(aws sts get-caller-identity --query Account --output text); then
-  LAB="rag-lab-a${ALUMNO}"
-  DEMO_MINUTES=180   # Ajusta al tiempo de tu práctica (1–480 minutos).
-  DEMO_EXPIRES_AT=$(python -c 'import sys,time; print(int(time.time()) + int(sys.argv[1])*60)' "$DEMO_MINUTES")
-  CONTEXTO=(-c "lab_name=$LAB" -c region=eu-west-1 -c upload_frontend=true \
-    -c public_demo=true -c "demo_expires_at=$DEMO_EXPIRES_AT")
-  lab_cdk synth "${CONTEXTO[@]}" --output "cdk.out/$LAB" --quiet &&
-    lab_cdk ls --app "cdk.out/$LAB"
+if [ -d "$LAB_WORKDIR/Pontia_classes/.git" ]; then
+  git -C "$LAB_WORKDIR/Pontia_classes" pull --ff-only
+else
+  git clone --depth 1 --filter=blob:none --sparse https://github.com/sboludaf/Pontia_classes.git "$LAB_WORKDIR/Pontia_classes" &&
+  git -C "$LAB_WORKDIR/Pontia_classes" sparse-checkout set 'Clase 6'
 fi
 ```
 
-> **✅ Resultado:** si te asignaron `07`, salen cinco stacks bajo `rag-lab-a07-`: `storage`, `kb`, `lambdas`, `api` y `frontend`. `synth` no crea recursos en AWS. No cambies de cuenta ni de nombre entre pasos. Conserva `cdk.out/$LAB` para el despliegue y la limpieza.
+> Trabajamos en `/tmp` porque la carpeta personal de CloudShell tiene [1 GB de espacio persistente](https://docs.aws.amazon.com/cloudshell/latest/userguide/vm-specs.html). Docker ya está disponible en CloudShell; no lo instales en tu ordenador para esta práctica. Conserva la sesión hasta terminar.
 
-La caducidad se fija en este momento. Asegúrate de que cubre tanto el despliegue como la prueba. El modo sin login es explícito y solo se utiliza en la demo de clase.
-
-### Paso 6. Despliega un stack cada vez
-
-Ejecuta cada bloque por separado. Cuando CDK te pida aprobación para los cambios de permisos, revisa que sea tu cuenta y tu laboratorio antes de aceptar. Si un bloque falla, no continúes con el siguiente.
-
-#### 6.1. Almacenamiento
+### Paso 2. Instala las dependencias
 
 ```bash
-lab_cdk deploy --app "cdk.out/$LAB" --exclusively "${LAB}-storage"
+cd "$LAB_WORKDIR/Pontia_classes/Clase 6/clase6_lab1" &&
+python3 -m venv .venv &&
+source .venv/bin/activate &&
+python -m pip install -r requirements.txt &&
+npm install --prefix "$LAB_WORKDIR/cdk-cli" aws-cdk@2.1149.0 &&
+export PATH="$LAB_WORKDIR/cdk-cli/node_modules/.bin:$PATH" &&
+cdk --version
 ```
 
-> **✅ Resultado:** se crean el bucket de documentos y las dos tablas de DynamoDB.
+> **✅ Resultado:** CDK muestra la versión **2.1149.0**.
 
-#### 6.2. Base de conocimiento
+### Paso 3. Comprueba que la cuenta está preparada para CDK
 
 ```bash
-lab_cdk deploy --app "cdk.out/$LAB" --exclusively "${LAB}-kb"
+aws cloudformation describe-stacks --stack-name CDKToolkit --query 'Stacks[0].StackStatus' --output text
 ```
 
-> **✅ Resultado:** CloudFormation muestra `KnowledgeBaseId` y `DataSourceId`. La colección de OpenSearch y el índice pueden tardar varios minutos en crearse.
+Si ves `CREATE_COMPLETE` o `UPDATE_COMPLETE`, sigue. Si el stack no existe o sale `AccessDenied`, avisa al docente. No necesitas escribir ningún ID de cuenta.
 
-#### 6.3. Funciones Lambda
+### Paso 4. Ponle nombre a tu laboratorio
+
+Escribe el identificador corto que te ha dado el docente, por ejemplo `07`. Solo se introduce una vez. Si compartís la misma cuenta AWS, cada alumno necesita un identificador distinto aunque cada uno tenga su propia CloudShell.
 
 ```bash
-lab_cdk deploy --app "cdk.out/$LAB" --exclusively "${LAB}-lambdas"
+unset LAB
+if read -r -p "Tu identificador de alumno: " ALUMNO && [[ $ALUMNO =~ ^[a-z0-9]{2,8}$ ]]; then
+  export LAB="rag-lab-a${ALUMNO}"
+  echo "Tu laboratorio: ${LAB}"
+else
+  echo "Usa de 2 a 8 minúsculas o números y repite este paso."
+fi
 ```
 
-> **✅ Resultado:** aparecen las funciones de subida y consulta.
-
-#### 6.4. API Gateway
+### Paso 5. Despliega el laboratorio
 
 ```bash
-lab_cdk deploy --app "cdk.out/$LAB" --exclusively "${LAB}-api"
+test -n "$LAB" &&
+cdk deploy "${LAB}-*" \
+  -c lab_name="$LAB" -c region="$AWS_DEFAULT_REGION" \
+  -c upload_frontend=true -c public_demo=true \
+  -c "demo_expires_at=$(($(date +%s) + 10800))"
 ```
 
-> **✅ Resultado:** el stack termina correctamente y muestra `ApiEndpoint`. **Espera antes de publicar la web:** el frontend usa los datos de este stack.
+CDK prepara y despliega los cinco stacks en orden según sus dependencias. Si te pide confirmar cambios de permisos, comprueba que tienen el prefijo de tu laboratorio antes de aceptar. La web acepta consultas durante tres horas desde que lanzas este comando.
 
-#### 6.5. Frontend
+### Paso 6. Abre la web
 
-```bash
-lab_cdk deploy --app "cdk.out/$LAB" --exclusively "${LAB}-frontend"
-```
-
-> **✅ Resultado:** después del despliegue de CloudFront aparece `FrontendUrl`. Ábrela en el navegador; deberías ver **RAG Lab**, con las secciones de subida de PDF y chat.
-
-Si perdiste la URL, recupérala desde **CloudFormation → tu stack frontend → Outputs → FrontendUrl**. No uses la URL del bucket S3: el bucket no es público.
+Cuando termine el despliegue, abre la URL `FrontendUrl` que aparece en la terminal. También la encontrarás en **CloudFormation → tu stack `frontend` → Outputs**. Deberías ver **RAG Lab**, con las secciones para subir el PDF y hacer preguntas.
 
 ### Paso 7. Sube un PDF y espera a que se indexe
 
 1. En la web, elige `data/pontia-example-vx17.pdf` de la carpeta del laboratorio. El fichero de ejemplo no incluye datos reales.
 2. Pulsa **Subir Documento** una sola vez. Si varios alumnos usan la misma web del docente, que suba el PDF solo una persona.
-3. En AWS abre **Bedrock → Knowledge bases**, busca la base por el `KnowledgeBaseId` del paso 6.2 y entra en su **Data source → Sync history**.
+3. En AWS abre **Bedrock → Knowledge bases**, busca la base por el `KnowledgeBaseId` que aparece en las salidas de tu stack `kb` y entra en su **Data source → Sync history**.
 4. Espera al estado **Complete** y comprueba que no hay documentos fallidos.
 
 > **✅ Resultado:** ves el PDF en la web y la sincronización ha terminado sin errores. «Subido» o `processing` no significa «indexado». La comprobación de indexación se hace en Bedrock, no por el texto de la lista de documentos.
@@ -255,17 +138,15 @@ Si Bedrock marca **Complete** pero la consulta todavía no cita el PDF, espera u
 
 ### Paso 10. Borra tu laboratorio
 
-Comprueba de nuevo la cuenta y el nombre del prefijo antes de destruir recursos. Usa la **misma terminal y el mismo `cdk.out/$LAB`** del paso 5. Si un stack no llegó a crearse, omite ese nombre y borra los que sí existen, en este orden:
+En la misma terminal, comprueba que sigues en tu cuenta de prácticas y borra solo tu laboratorio:
 
 ```bash
 aws sts get-caller-identity --query Account --output text
-printf '%s\n' "$LAB"
-lab_cdk destroy --app "cdk.out/$LAB" --exclusively "${LAB}-frontend"
-lab_cdk destroy --app "cdk.out/$LAB" --exclusively "${LAB}-api"
-lab_cdk destroy --app "cdk.out/$LAB" --exclusively "${LAB}-lambdas"
-lab_cdk destroy --app "cdk.out/$LAB" --exclusively "${LAB}-kb"
-lab_cdk destroy --app "cdk.out/$LAB" --exclusively "${LAB}-storage"
+echo "Laboratorio a borrar: ${LAB}"
+test -n "$LAB" && cdk destroy "${LAB}-*" --app cdk.out
 ```
+
+Aquí `cdk.out` es la carpeta que CDK generó automáticamente al desplegar. Usarla para el borrado evita volver a compilar el laboratorio o depender de que la demo siga abierta. No hace falta crearla, renombrarla ni rellenar su ruta.
 
 > **✅ Resultado:** CloudFormation no muestra stacks activos con el prefijo de tu laboratorio. En **OpenSearch Service → Serverless → Collections**, comprueba que la colección de tu stack `-kb` se eliminó. Si algo sigue activo o falla el borrado, avisa al docente. No borres `CDKToolkit` ni los stacks de otras personas.
 
@@ -275,13 +156,13 @@ lab_cdk destroy --app "cdk.out/$LAB" --exclusively "${LAB}-storage"
 
 | Lo que ves | Qué comprobar |
 | --- | --- |
-| `Cloud assembly schema version mismatch` | Confirma que el entorno virtual está activado y usa la CLI fijada con `npx`, no una versión global vieja de `cdk`. |
-| Fallo al empaquetar el índice de OpenSearch en Docker | Comprueba `docker info`. En macOS con Colima puede hacer falta un `TMPDIR` dentro de una carpeta compartida con Docker; para empaquetar para x86, usa `DOCKER_DEFAULT_PLATFORM=linux/amd64` si tu motor lo admite. Repite el paso 5. |
-| Falta el parámetro `/cdk-bootstrap/hnb659fds/version` | Revisa que estás en la cuenta y región correctas; consulta el paso 4. |
-| CloudFormation indica que falta un `export` | Comprueba que acabó el stack anterior. Si estás actualizando un stack, no sintetices un árbol reducido con `-c stack=…`: conserva los cinco stacks en el ensamblado. |
+| `Cloud assembly schema version mismatch` | Ejecuta `cdk --version`. Si no indica la versión del paso 2, repite ese bloque en la misma terminal. |
+| Docker da error o se queda sin espacio | Comprueba que sigues dentro de `/tmp` y revisa `df -h /tmp /var/lib/docker`. Avisa al docente si el error continúa. |
+| Falta el parámetro `/cdk-bootstrap/hnb659fds/version` | Revisa que estás en la cuenta y región correctas; consulta el paso 3. |
+| CloudFormation indica que falta un `export` | Comprueba que todos los stacks previos terminaron sin errores. Si alguno falló, revisa su evento en CloudFormation antes de repetir el paso 5. |
 | La web devuelve 403 al abrirse | Espera a que el stack de frontend termine y abre su salida `FrontendUrl`, no la URL de S3. |
 | HTTP 429 | Espera unos segundos y vuelve a intentar. En la demo compartida, no enviéis varias peticiones a la vez. El límite de tráfico no es un tope de factura. |
-| La web dice que la demo ha terminado | Ha pasado la hora configurada. Si vais a seguir, vuelve a sintetizar con una nueva hora y actualiza el stack de Lambdas usando el ensamblado completo. Si ya no vas a usarla, borra el laboratorio. |
+| La web dice que la demo ha terminado | Ha pasado la hora configurada. Si necesitas seguir, repite el paso 5. Si ya no vas a usarla, borra el laboratorio. |
 | Bedrock no responde o indica un error de modelo | Revisa primero `Sync history`. Luego confirma con el docente que la cuenta puede usar Titan Text Embeddings V2 y el perfil `eu.amazon.nova-2-lite-v1:0`. La respuesta debe citar el PDF, no mostrar solo que existe. |
 
 ## 🎓 Resultado final
