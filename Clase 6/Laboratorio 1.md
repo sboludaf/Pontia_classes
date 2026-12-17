@@ -27,20 +27,83 @@ Reserva unos **20–30 minutos** para el despliegue. OpenSearch y CloudFront pue
 
 ## 📚 Despliegue paso a paso
 
-### Paso 1. Abre CloudShell y baja el repositorio
+### Paso 1. Elige desde dónde vas a ejecutar los comandos
 
-Entra en tu cuenta de prácticas, selecciona **Irlanda (eu-west-1)** y abre **CloudShell**. Comprueba que la cuenta que muestra este comando es la que te ha asignado el docente:
+Elige **una sola ruta**. Después, ambas usan los mismos pasos 2–10. Los recursos se crean en AWS también si trabajas desde tu ordenador.
+
+#### Opción A. Tu ordenador (Mac, Linux o Windows con WSL 2)
+
+1. Ten instalados **Git**, **AWS CLI v2**, **Node.js 22** (incluye npm), **Python 3.12** y **Docker**. En Mac, abre Docker Desktop o arranca el motor que ya uses. En Linux, Docker debe estar arrancado y accesible desde tu usuario. En Windows, usa la terminal Linux de WSL 2, habilita la integración de Docker Desktop con tu distribución y guarda el proyecto en tu carpeta Linux, no en `/mnt/c`.
+2. En Mac, Linux o WSL 2, abre **Bash** para pegar los bloques de esta guía. Usa esa misma terminal hasta terminar:
 
 ```bash
-export AWS_DEFAULT_REGION=eu-west-1
-aws sts get-caller-identity --query Account --output text
+bash
 ```
 
-Si coincide, pega este bloque. Clona el repositorio la primera vez y hace `git pull` si ya lo tienes:
+3. Comprueba las herramientas y el espacio:
 
 ```bash
-export LAB_WORKDIR="${LAB_WORKDIR:-/tmp/pontia-clase6}"
-mkdir -p "$LAB_WORKDIR/tmp"
+git --version &&
+aws --version &&
+node --version &&
+npm --version &&
+python3.12 --version &&
+docker info --format 'Docker activo ({{.OSType}}/{{.Architecture}})' &&
+df -h "$HOME" &&
+docker system df
+```
+
+> **✅ Resultado:** ves las versiones y `Docker activo`. Deja varios GB libres para las imágenes y temporales de compilación. Docker Desktop usa un disco virtual con su propio límite: revisa también **Settings → Resources** si se queda sin espacio aunque al equipo le sobre disco.
+
+Si Docker muestra `arm64` o `aarch64` (por ejemplo, un Mac con Apple Silicon), usa la imagen de compilación x86-64 para que el paquete de OpenSearch coincida con la arquitectura de la Lambda. Hazlo en la misma terminal:
+
+```bash
+export DOCKER_DEFAULT_PLATFORM=linux/amd64
+```
+
+Si tu motor no ejecuta imágenes AMD64, activa la emulación en el propio motor antes de pasar al paso 5. Con Colima, monta la carpeta de trabajo de tu usuario con permiso de escritura si la personalizaste.
+
+4. Identifícate con **tu propio acceso** a la cuenta de prácticas. Si usáis [AWS IAM Identity Center (SSO)](https://docs.aws.amazon.com/es_es/cli/latest/userguide/cli-configure-sso.html), ejecuta esto **solo la primera vez**. La CLI te pedirá la URL y región del portal SSO que os dio el docente, la cuenta de prácticas y el rol autorizado. El perfil local se llamará `pontia-lab`:
+
+```bash
+aws configure sso --profile pontia-lab
+```
+
+5. Inicia sesión y selecciona el perfil para los comandos siguientes. Si el docente os ha dado otro perfil autorizado, usa su nombre en vez de `pontia-lab`. No uses claves de otro alumno ni pegues secretos en el repositorio.
+
+```bash
+unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_SECURITY_TOKEN
+export AWS_PROFILE=pontia-lab
+aws sso login --profile "$AWS_PROFILE" &&
+export LAB_WORKDIR="$HOME/pontia-clase6" &&
+export LAB_PYTHON=python3.12
+```
+
+Si tu perfil usa otro método autorizado en vez de SSO, omite solo el comando `aws sso login`; conserva las dos últimas líneas como comandos independientes y comprueba la cuenta en el bloque común.
+
+#### Opción B. CloudShell (opcional)
+
+Entra en tu cuenta de prácticas, selecciona **Irlanda (eu-west-1)** y abre **CloudShell**. Usa la sesión de consola, sin configurar otro perfil. En CloudShell se ha observado un error `ENOSPC` (sin espacio) al descargar/descomprimir una imagen SAM en Docker, incluso usando `/tmp`. Si ocurre, sigue la **opción A**; mover el repositorio a `/tmp` no amplía el almacenamiento de Docker.
+
+```bash
+export LAB_WORKDIR=/tmp/pontia-clase6
+export LAB_PYTHON=python3
+```
+
+Aquí usamos `/tmp` porque la carpeta personal de CloudShell tiene [1 GB de espacio persistente](https://docs.aws.amazon.com/cloudshell/latest/userguide/vm-specs.html). Docker ya está disponible. Conserva la sesión hasta terminar: los archivos de `/tmp` no son persistentes.
+
+#### Común a las dos opciones: comprueba la cuenta y baja el repositorio
+
+```bash
+export AWS_REGION=eu-west-1
+export AWS_DEFAULT_REGION="$AWS_REGION"
+aws sts get-caller-identity --query '{Cuenta:Account,Rol:Arn}' --output table
+```
+
+Confirma que la cuenta y el rol coinciden con los que te ha asignado el docente. Si no coinciden o el comando falla, **no sigas**. Si coinciden, pega este bloque. Clona el repositorio la primera vez y hace `git pull` si ya lo tienes:
+
+```bash
+mkdir -p "${LAB_WORKDIR:?Elige una opción del paso 1}/tmp"
 export TMPDIR="$LAB_WORKDIR/tmp"
 export npm_config_cache="$LAB_WORKDIR/npm"
 export JSII_RUNTIME_PACKAGE_CACHE=disabled
@@ -53,13 +116,11 @@ else
 fi
 ```
 
-> Trabajamos en `/tmp` porque la carpeta personal de CloudShell tiene [1 GB de espacio persistente](https://docs.aws.amazon.com/cloudshell/latest/userguide/vm-specs.html). Docker ya está disponible en CloudShell; no lo instales en tu ordenador para esta práctica. Conserva la sesión hasta terminar.
-
 ### Paso 2. Instala las dependencias
 
 ```bash
 cd "$LAB_WORKDIR/Pontia_classes/Clase 6/clase6_lab1" &&
-python3 -m venv .venv &&
+"$LAB_PYTHON" -m venv .venv &&
 source .venv/bin/activate &&
 python -m pip install -r requirements.txt &&
 npm install --prefix "$LAB_WORKDIR/cdk-cli" aws-cdk@2.1149.0 &&
@@ -152,7 +213,7 @@ Cuando termine el despliegue, abre la URL `FrontendUrl` que aparece en la termin
 
 ### Paso 7. Sube un PDF y espera a que se indexe
 
-1. En la web, elige `data/pontia-example-vx17.pdf` de la carpeta del laboratorio. El fichero de ejemplo no incluye datos reales.
+1. En la web, elige `data/pontia-example-vx17.pdf` de la carpeta del laboratorio. Si trabajas en local, la ruta parte de `~/pontia-clase6/Pontia_classes/Clase 6/clase6_lab1/`. Si estás en CloudShell, [descarga el PDF de GitHub](https://github.com/sboludaf/Pontia_classes/blob/main/Clase%206/clase6_lab1/data/pontia-example-vx17.pdf) con **Download raw file** y selecciónalo desde tu ordenador. El fichero de ejemplo no incluye datos reales.
 2. Pulsa **Subir Documento** una sola vez. Si varios alumnos usan la misma web del docente, que suba el PDF solo una persona.
 3. En AWS abre **Bedrock → Knowledge bases**, busca la base por el `KnowledgeBaseId` que aparece en las salidas de tu stack `kb` y entra en su **Data source → Sync history**.
 4. Espera al estado **Complete** y comprueba que no hay documentos fallidos.
@@ -181,15 +242,26 @@ Si Bedrock marca **Complete** pero la consulta todavía no cita el PDF, espera u
 
 ### Paso 10. Borra tu laboratorio
 
-En la misma terminal, comprueba que sigues en tu cuenta de prácticas y borra solo tu laboratorio:
+En la misma terminal, comprueba que sigues en tu cuenta de prácticas:
 
 ```bash
 aws sts get-caller-identity --query Account --output text
 echo "Laboratorio a borrar: ${LAB}"
+```
+
+Solo si coinciden tu cuenta y el nombre de tu laboratorio, ejecuta el borrado:
+
+```bash
 cdk_lab destroy "${LAB}-*"
 ```
 
-El borrado reutiliza las plantillas del paso 5 aunque la demo ya haya caducado. Mantén la misma sesión de CloudShell.
+El borrado reutiliza las plantillas del paso 5 aunque la demo ya haya caducado. Conserva la misma terminal, el mismo `LAB` y la carpeta `cdk.out` hasta confirmar que los recursos ya no existen. En local, puedes renovar la sesión si caducó con `aws sso login --profile "$AWS_PROFILE"`. Si cambias de terminal, recupera las variables de tu opción del paso 1 y comprueba la cuenta. No vuelvas a descargar Git si ya tienes la carpeta: ejecuta el paso 2, introduce **el mismo** identificador en el paso 4 y define de nuevo la función sin sintetizar si conservas `cdk.out`:
+
+```bash
+cdk_lab() { test -n "$LAB" && cdk --app cdk.out "$@"; }
+```
+
+Si en CloudShell perdiste `/tmp`, recupera la carpeta desde Git y avisa al docente si no puedes borrar los stacks. No cambies el nombre para intentar limpiar un despliegue anterior.
 
 > **✅ Resultado:** CloudFormation no muestra stacks activos con el prefijo de tu laboratorio. En **OpenSearch Service → Serverless → Collections**, comprueba que la colección de tu stack `-kb` se eliminó. Si algo sigue activo o falla el borrado, avisa al docente. No borres `CDKToolkit` ni los stacks de otras personas.
 
@@ -200,7 +272,8 @@ El borrado reutiliza las plantillas del paso 5 aunque la demo ya haya caducado. 
 | Lo que ves | Qué comprobar |
 | --- | --- |
 | `Cloud assembly schema version mismatch` | Ejecuta `cdk --version`. Si no indica la versión del paso 2, repite ese bloque en la misma terminal. |
-| Docker da error o se queda sin espacio | Comprueba que sigues dentro de `/tmp` y revisa `df -h /tmp /var/lib/docker`. Avisa al docente si el error continúa. |
+| Docker da error o se queda sin espacio (`ENOSPC`) | En local, comprueba `docker info`, `df -h "$LAB_WORKDIR"` y `docker system df`; revisa el límite del disco virtual si usas Docker Desktop. Si estás en ARM, confirma que aplicaste el ajuste AMD64 del paso 1. En CloudShell, `df -h /tmp` no mide el espacio del motor de Docker: si falla la imagen SAM, usa la ruta local. No borres imágenes ni volúmenes de otros proyectos. |
+| AWS devuelve credenciales caducadas o una cuenta distinta | En local, vuelve a iniciar sesión con tu perfil y repite la comprobación STS del paso 1. En CloudShell, abre la sesión desde la cuenta de prácticas correcta. |
 | Falta el parámetro `/cdk-bootstrap/hnb659fds/version` | Revisa que estás en la cuenta y región correctas; consulta el paso 3. |
 | CloudFormation indica que falta un `export` | Comprueba que todos los stacks previos terminaron sin errores. Si alguno falló, revisa su evento en CloudFormation antes de repetir el paso 5. |
 | La web devuelve 403 al abrirse | Espera a que el stack de frontend termine y abre su salida `FrontendUrl`, no la URL de S3. |
