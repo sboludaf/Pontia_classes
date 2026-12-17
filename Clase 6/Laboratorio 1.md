@@ -29,11 +29,11 @@ Reserva unos **20–30 minutos** para el despliegue. OpenSearch y CloudFront pue
 
 ### Paso 1. Elige desde dónde vas a ejecutar los comandos
 
-Elige **una sola ruta**. Después, las tres rutas usan los mismos pasos 2–10. Los recursos se crean en AWS también si trabajas desde tu ordenador.
+Elige **una sola ruta**. Las tres usan **Python 3.12** y, después, los mismos pasos 2–10. Los recursos se crean en AWS también si trabajas desde tu ordenador.
 
 #### Opción A. Tu ordenador (Mac, Linux o Windows con WSL 2)
 
-1. Ten instalados **Git**, **AWS CLI v2**, **Node.js 22** (incluye npm), **Python 3.12** y **Docker**. En Mac, abre Docker Desktop o arranca el motor que ya uses. En Linux, Docker debe estar arrancado y accesible desde tu usuario. En Windows, usa la terminal Linux de WSL 2, habilita la integración de Docker Desktop con tu distribución y guarda el proyecto en tu carpeta Linux, no en `/mnt/c`.
+1. Ten instalados **Git**, **AWS CLI v2**, **Node.js 22** (incluye npm), **Python 3.12** y **Docker**. En Mac, abre Docker Desktop o arranca el motor que ya uses. En Linux, Docker debe estar arrancado y accesible desde tu usuario. Si usas Ubuntu 24.04 y falta el soporte para entornos virtuales, instala el paquete `python3.12-venv`. En Windows, usa la terminal Linux de WSL 2, habilita la integración de Docker Desktop con tu distribución y guarda el proyecto en tu carpeta Linux, no en `/mnt/c`.
 2. En Mac, Linux o WSL 2, abre **Bash** para pegar los bloques de esta guía. Usa esa misma terminal hasta terminar:
 
 ```bash
@@ -86,24 +86,34 @@ Si tu perfil usa otro método autorizado en vez de SSO, omite solo el comando `a
 Entra en tu cuenta de prácticas, selecciona **Irlanda (eu-west-1)** y abre **CloudShell**. Usa la sesión de consola, sin configurar otro perfil. En CloudShell se ha observado un error `ENOSPC` (sin espacio) al descargar/descomprimir una imagen SAM en Docker, incluso usando `/tmp`. Si ocurre, sigue la **opción A** (o la **C** si te han asignado una EC2); mover el repositorio a `/tmp` no amplía el almacenamiento de Docker.
 
 ```bash
-export LAB_WORKDIR=/tmp/pontia-clase6
-export LAB_PYTHON=python3
+if ! command -v python3.12 >/dev/null 2>&1; then
+  sudo dnf install -y python3.12
+fi
+python3.12 --version &&
+export LAB_WORKDIR=/tmp/pontia-clase6 &&
+export LAB_PYTHON=python3.12
 ```
 
-Aquí usamos `/tmp` porque la carpeta personal de CloudShell tiene [1 GB de espacio persistente](https://docs.aws.amazon.com/cloudshell/latest/userguide/vm-specs.html). Docker ya está disponible. Conserva la sesión hasta terminar: los archivos de `/tmp` no son persistentes.
+Si el comando no muestra `Python 3.12.x` o falla la instalación, usa la opción A; no cambies el Python del sistema. Aquí usamos `/tmp` porque la carpeta personal de CloudShell tiene [1 GB de espacio persistente](https://docs.aws.amazon.com/cloudshell/latest/userguide/vm-specs.html). Docker ya está disponible. Conserva la sesión hasta terminar: los archivos de `/tmp` no son persistentes.
 
 #### Opción C. EC2 de prácticas con Session Manager (solo si te han dado acceso)
 
 Usa esta opción únicamente si el docente te ha asignado acceso personal a una EC2 preparada para el laboratorio. En la consola de AWS abre **Systems Manager → Session Manager → Start session**, selecciona tu instancia y abre Bash si la sesión no lo usa ya. No uséis una sesión o un usuario de sistema `ssm-user` compartido entre alumnos y docente: la caché de SSO queda en el directorio personal. No compartáis credenciales ni copiéis la caché.
 
-Comprueba que están disponibles Git, AWS CLI v2, Node.js, npm, Python 3.13 y Docker. Estos comandos están pensados para la máquina de prácticas **Amazon Linux x86_64**:
+Estos comandos son para la máquina de prácticas **Amazon Linux 2023 x86_64**. Si faltan Python 3.12 o Node.js 22 con npm y tienes permiso para instalar paquetes, ejecuta:
+
+```bash
+sudo dnf install -y python3.12 nodejs22 nodejs22-npm
+```
+
+Comprueba las versiones y que Docker está activo. No sustituyas `/usr/bin/python3`: [Amazon Linux lo usa para sus propias herramientas](https://docs.aws.amazon.com/linux/al2023/ug/python.html).
 
 ```bash
 git --version &&
 aws --version &&
 node --version &&
 npm --version &&
-python3.13 --version &&
+python3.12 --version &&
 docker info --format 'Docker activo ({{.OSType}}/{{.Architecture}})' &&
 df -h "$HOME" &&
 docker system df
@@ -123,7 +133,7 @@ export AWS_PROFILE=pontia-lab
 export AWS_EC2_METADATA_DISABLED=true
 aws sso login --profile "$AWS_PROFILE" --use-device-code &&
 export LAB_WORKDIR="$HOME/pontia-clase6" &&
-export LAB_PYTHON=python3.13
+export LAB_PYTHON=python3.12
 ```
 
 > **✅ Resultado:** SSO confirma la sesión. Pasa al bloque común y verifica la cuenta y el rol antes de desplegar.
@@ -152,19 +162,23 @@ else
 fi
 ```
 
-### Paso 2. Instala las dependencias
+### Paso 2. Instala las dependencias en un entorno Python 3.12
+
+Usa `.venv312`, aunque ya tengas una carpeta `.venv` de un intento anterior. No actives el entorno antiguo. Este bloque hace que tanto `python` como el `python3` de CDK se resuelvan dentro del entorno Python 3.12, sin tocar el Python del sistema.
 
 ```bash
 cd "$LAB_WORKDIR/Pontia_classes/Clase 6/clase6_lab1" &&
-"$LAB_PYTHON" -m venv .venv &&
-source .venv/bin/activate &&
+"$LAB_PYTHON" -m venv .venv312 &&
+source .venv312/bin/activate &&
+python -c 'import sys; assert sys.version_info[:2] == (3, 12), sys.version' &&
+python --version &&
 python -m pip install -r requirements.txt &&
 npm install --prefix "$LAB_WORKDIR/cdk-cli" aws-cdk@2.1149.0 &&
 export PATH="$LAB_WORKDIR/cdk-cli/node_modules/.bin:$PATH" &&
 cdk --version
 ```
 
-> **✅ Resultado:** CDK muestra la versión **2.1149.0**.
+> **✅ Resultado:** Python muestra **3.12.x** y CDK **2.1149.0**. Si más adelante ves `build-python3.13` en la salida de Docker, no cambies tu Python: esa imagen empaqueta el recurso auxiliar de OpenSearch, no ejecuta el CDK del alumno.
 
 ### Paso 3. Comprueba que la cuenta está preparada para CDK
 
