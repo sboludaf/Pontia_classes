@@ -29,25 +29,48 @@ Reserva unos **20–30 minutos** para el despliegue. OpenSearch y CloudFront pue
 
 ### Paso 1. Abre la carpeta del laboratorio
 
-**Si usas CloudShell (no necesitas instalar Docker en tu ordenador):** entra en la cuenta de prácticas, selecciona **Irlanda (eu-west-1)** y abre **CloudShell**. Copia este bloque en la terminal de AWS:
+**Si usas CloudShell (no necesitas instalar Docker en tu ordenador):** entra en la cuenta de prácticas, selecciona **Irlanda (eu-west-1)** y abre **CloudShell**. Primero prepara la carpeta temporal y comprueba la cuenta:
 
 ```bash
+export AWS_DEFAULT_REGION=eu-west-1
+aws sts get-caller-identity --query '{Cuenta:Account,Rol:Arn}' --output table
 export LAB_WORKDIR="$(mktemp -d /tmp/pontia-clase6.XXXXXX)"
 mkdir -p "$LAB_WORKDIR/tmp"
 export TMPDIR="$LAB_WORKDIR/tmp"
 export npm_config_cache="$LAB_WORKDIR/npm"
 export JSII_RUNTIME_PACKAGE_CACHE=disabled
 export LAB_PYTHON=python3
+```
 
-git clone --depth 1 --filter=blob:none --sparse https://github.com/sboludaf/Pontia_classes.git "$LAB_WORKDIR/repo"
-git -C "$LAB_WORKDIR/repo" sparse-checkout set 'Clase 6'
-cd "$LAB_WORKDIR/repo/Clase 6/clase6_lab1"
+Si la cuenta no coincide con la asignada, detente. Después, elige **una** de estas dos formas de descargar el código.
 
+**Desde S3, si el docente te ha dado una ruta.** Sustituye el valor de `LAB_S3_URI` por la ruta completa `s3://…` que te hayan pasado:
+
+```bash
+LAB_S3_URI='s3://TU-BUCKET/RUTA-DEL-ZIP'
+aws s3 cp "$LAB_S3_URI" "$LAB_WORKDIR/laboratorio.zip" --region eu-west-1 --only-show-errors &&
+  unzip -q "$LAB_WORKDIR/laboratorio.zip" -d "$LAB_WORKDIR" &&
+  cd "$LAB_WORKDIR/clase6_lab1"
+```
+
+El ZIP lleva el código y el PDF de ejemplo. No lleva credenciales, dependencias instaladas ni `cdk.out`. Si S3 devuelve `AccessDenied`, descárgalo desde GitHub con el bloque siguiente. No cambies los permisos del bucket.
+
+**Desde GitHub, si no tienes acceso al ZIP:**
+
+```bash
+git clone --depth 1 --filter=blob:none --sparse https://github.com/sboludaf/Pontia_classes.git "$LAB_WORKDIR/repo" &&
+  git -C "$LAB_WORKDIR/repo" sparse-checkout set 'Clase 6' &&
+  cd "$LAB_WORKDIR/repo/Clase 6/clase6_lab1"
+```
+
+Comprueba que estás en la carpeta correcta y que hay espacio para Docker:
+
+```bash
 df -h "$HOME" /tmp /var/lib/docker
 ls cdk.json cdk_app.py requirements.txt
 ```
 
-> **✅ Resultado:** ves los tres archivos y tienes espacio libre en `/tmp` y en `/var/lib/docker`. CloudShell tiene [1 GB de almacenamiento persistente en `$HOME`](https://docs.aws.amazon.com/cloudshell/latest/userguide/vm-specs.html). Por eso el repositorio, el entorno Python, la caché y `cdk.out` se quedan en `/tmp`, que es temporal. El ajuste de JSII evita que CDK intente usar una caché que CloudShell puede rechazar por los permisos de su directorio padre.
+> **✅ Resultado:** ves los tres archivos y tienes espacio libre en `/tmp` y en `/var/lib/docker`. CloudShell tiene [1 GB de almacenamiento persistente en `$HOME`](https://docs.aws.amazon.com/cloudshell/latest/userguide/vm-specs.html). Por eso el código, el entorno Python, la caché y `cdk.out` se quedan en `/tmp`, que es temporal. El ajuste de JSII evita que CDK intente usar una caché que CloudShell puede rechazar por los permisos de su directorio padre.
 
 Mantén abierta esa sesión hasta terminar. Si la sesión se pierde, comprueba los stacks en CloudFormation antes de volver a desplegar. Si Docker da `no space left on device` o no está operativo, avisa al docente antes de repetir el despliegue.
 
