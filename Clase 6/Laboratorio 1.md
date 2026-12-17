@@ -91,17 +91,60 @@ else
 fi
 ```
 
-### Paso 5. Despliega el laboratorio
+### Paso 5. Despliega un stack cada vez
+
+Primero prepara las plantillas una sola vez. Esto **no crea recursos en AWS**. CDK guarda las plantillas en su carpeta por defecto y `cdk_lab` las reutiliza en los pasos siguientes.
 
 ```bash
 test -n "$LAB" &&
-cdk deploy "${LAB}-*" \
+cdk synth --quiet \
   -c lab_name="$LAB" -c region="$AWS_DEFAULT_REGION" \
   -c upload_frontend=true -c public_demo=true \
-  -c "demo_expires_at=$(($(date +%s) + 10800))"
+  -c "demo_expires_at=$(($(date +%s) + 10800))" &&
+cdk_lab() { test -n "$LAB" && cdk --app cdk.out "$@"; }
 ```
 
-CDK prepara y despliega los cinco stacks en orden según sus dependencias. Si te pide confirmar cambios de permisos, comprueba que tienen el prefijo de tu laboratorio antes de aceptar. La web acepta consultas durante tres horas desde que lanzas este comando.
+Ejecuta **un bloque cada vez** y espera a que termine antes de pasar al siguiente. En cada bloque añades un stack a los que ya has desplegado. Si CDK indica que los anteriores no tienen cambios, es correcto. Si un bloque falla, detente ahí.
+
+#### 5.1. Storage
+
+```bash
+cdk_lab deploy "${LAB}-storage"
+```
+
+> **✅ Resultado:** se crean el bucket de documentos y las tablas de DynamoDB.
+
+#### 5.2. Storage + Knowledge Base
+
+```bash
+cdk_lab deploy "${LAB}-storage" "${LAB}-kb"
+```
+
+> **✅ Resultado:** aparecen `KnowledgeBaseId` y `DataSourceId`. OpenSearch puede tardar varios minutos.
+
+#### 5.3. Storage + Knowledge Base + Lambda
+
+```bash
+cdk_lab deploy "${LAB}-storage" "${LAB}-kb" "${LAB}-lambdas"
+```
+
+> **✅ Resultado:** aparecen las funciones de subida y consulta.
+
+#### 5.4. Storage + Knowledge Base + Lambda + API
+
+```bash
+cdk_lab deploy "${LAB}-storage" "${LAB}-kb" "${LAB}-lambdas" "${LAB}-api"
+```
+
+> **✅ Resultado:** el stack de API muestra `ApiEndpoint`.
+
+#### 5.5. Storage + Knowledge Base + Lambda + API + frontend
+
+```bash
+cdk_lab deploy "${LAB}-storage" "${LAB}-kb" "${LAB}-lambdas" "${LAB}-api" "${LAB}-frontend"
+```
+
+> **✅ Resultado:** CloudFront termina y el stack de frontend muestra `FrontendUrl`. La demo acepta consultas durante tres horas desde que preparaste las plantillas.
 
 ### Paso 6. Abre la web
 
@@ -143,10 +186,10 @@ En la misma terminal, comprueba que sigues en tu cuenta de prácticas y borra so
 ```bash
 aws sts get-caller-identity --query Account --output text
 echo "Laboratorio a borrar: ${LAB}"
-test -n "$LAB" && cdk destroy "${LAB}-*" --app cdk.out
+cdk_lab destroy "${LAB}-*"
 ```
 
-Aquí `cdk.out` es la carpeta que CDK generó automáticamente al desplegar. Usarla para el borrado evita volver a compilar el laboratorio o depender de que la demo siga abierta. No hace falta crearla, renombrarla ni rellenar su ruta.
+El borrado reutiliza las plantillas del paso 5 aunque la demo ya haya caducado. Mantén la misma sesión de CloudShell.
 
 > **✅ Resultado:** CloudFormation no muestra stacks activos con el prefijo de tu laboratorio. En **OpenSearch Service → Serverless → Collections**, comprueba que la colección de tu stack `-kb` se eliminó. Si algo sigue activo o falla el borrado, avisa al docente. No borres `CDKToolkit` ni los stacks de otras personas.
 
@@ -162,7 +205,7 @@ Aquí `cdk.out` es la carpeta que CDK generó automáticamente al desplegar. Usa
 | CloudFormation indica que falta un `export` | Comprueba que todos los stacks previos terminaron sin errores. Si alguno falló, revisa su evento en CloudFormation antes de repetir el paso 5. |
 | La web devuelve 403 al abrirse | Espera a que el stack de frontend termine y abre su salida `FrontendUrl`, no la URL de S3. |
 | HTTP 429 | Espera unos segundos y vuelve a intentar. En la demo compartida, no enviéis varias peticiones a la vez. El límite de tráfico no es un tope de factura. |
-| La web dice que la demo ha terminado | Ha pasado la hora configurada. Si necesitas seguir, repite el paso 5. Si ya no vas a usarla, borra el laboratorio. |
+| La web dice que la demo ha terminado | Ha pasado la hora configurada. Si necesitas seguir, vuelve a preparar las plantillas del paso 5 y repite el bloque 5.5. Si ya no vas a usarla, borra el laboratorio. |
 | Bedrock no responde o indica un error de modelo | Revisa primero `Sync history`. Luego confirma con el docente que la cuenta puede usar Titan Text Embeddings V2 y el perfil `eu.amazon.nova-2-lite-v1:0`. La respuesta debe citar el PDF, no mostrar solo que existe. |
 
 ## 🎓 Resultado final
