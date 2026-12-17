@@ -193,6 +193,8 @@ Bedrock admite una sola ingesta activa por base de conocimiento y por origen de 
 
 ### Paso 8. Pregunta y comprueba la cita
 
+Si Bedrock marca **Complete** pero la consulta todavía no cita el PDF, espera unos minutos y repite solo la pregunta. Con OpenSearch Serverless, los vectores recién indexados pueden tardar en estar disponibles. No vuelvas a subir el PDF por ese motivo. [Guía de Bedrock sobre la sincronización](https://docs.aws.amazon.com/bedrock/latest/userguide/kb-data-source-sync-ingest.html).
+
 1. Escribe: **«¿Cada cuántos días se revisa VX-17? Responde en español y cita el documento»**.
 2. Pulsa **Enviar**. La respuesta debe decir **37 días** y citar el PDF que acabas de subir. Abre el PDF y comprueba el dato.
 3. Pregunta: **«¿Cuál es el precio de VX-17? Si el PDF no lo indica, di que no consta»**. El precio no aparece. Si la respuesta da una cifra, el ejercicio no queda validado.
