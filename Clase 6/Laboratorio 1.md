@@ -29,31 +29,37 @@ Reserva unos **20–30 minutos** para el despliegue. OpenSearch y CloudFront pue
 
 ### Paso 1. Abre la carpeta del laboratorio
 
-Desde la raíz del repositorio:
+**Si usas CloudShell (no necesitas instalar Docker en tu ordenador):** entra en la cuenta de prácticas, selecciona **Irlanda (eu-west-1)** y abre **CloudShell**. Copia este bloque en la terminal de AWS:
 
 ```bash
+export LAB_WORKDIR="$(mktemp -d /tmp/pontia-clase6.XXXXXX)"
+mkdir -p "$LAB_WORKDIR/tmp"
+export TMPDIR="$LAB_WORKDIR/tmp"
+export npm_config_cache="$LAB_WORKDIR/npm"
+export JSII_RUNTIME_PACKAGE_CACHE=disabled
+export LAB_PYTHON=python3
+
+git clone --depth 1 --filter=blob:none --sparse https://github.com/sboludaf/Pontia_classes.git "$LAB_WORKDIR/repo"
+git -C "$LAB_WORKDIR/repo" sparse-checkout set 'Clase 6'
+cd "$LAB_WORKDIR/repo/Clase 6/clase6_lab1"
+
+df -h "$HOME" /tmp /var/lib/docker
+ls cdk.json cdk_app.py requirements.txt
+```
+
+> **✅ Resultado:** ves los tres archivos y tienes espacio libre en `/tmp` y en `/var/lib/docker`. CloudShell tiene [1 GB de almacenamiento persistente en `$HOME`](https://docs.aws.amazon.com/cloudshell/latest/userguide/vm-specs.html). Por eso el repositorio, el entorno Python, la caché y `cdk.out` se quedan en `/tmp`, que es temporal. El ajuste de JSII evita que CDK intente usar una caché que CloudShell puede rechazar por los permisos de su directorio padre.
+
+Mantén abierta esa sesión hasta terminar. Si la sesión se pierde, comprueba los stacks en CloudFormation antes de volver a desplegar. Si Docker da `no space left on device` o no está operativo, avisa al docente antes de repetir el despliegue.
+
+**Si usas tu terminal local:** desde la raíz de tu copia del repositorio:
+
+```bash
+export LAB_PYTHON=python3.12
 cd 'Clase 6/clase6_lab1'
 ls cdk.json cdk_app.py requirements.txt
 ```
 
 > **✅ Resultado:** ves los tres archivos. Si no aparecen, no ejecutes CDK todavía.
-
-**Si vas a trabajar en CloudShell:** desde la raíz de tu copia local, crea el ZIP con la carpeta correcta:
-
-```bash
-cd 'Clase 6'
-zip -r rag-lab.zip clase6_lab1 -x '*/.venv/*' '*/cdk.out/*' '*/__pycache__/*'
-```
-
-En AWS, entra en tu cuenta de prácticas, selecciona **Irlanda (eu-west-1)** y abre **CloudShell → Actions → Upload file**. Sube `rag-lab.zip` y luego ejecuta:
-
-```bash
-unzip rag-lab.zip
-cd clase6_lab1
-ls cdk.json cdk_app.py requirements.txt
-```
-
-Si tu CloudShell no tiene Docker operativo o suficiente espacio para empaquetar el laboratorio, continúa en tu terminal local con Docker y el acceso AWS de tu cuenta de prácticas.
 
 ### Paso 2. Comprueba qué cuenta vas a usar
 
@@ -73,7 +79,7 @@ No escribas el ID de la cuenta en `cdk.json` ni en `cdk deploy`. En esta guía s
 Los comandos siguientes son para Bash. Si tu terminal usa otro intérprete, abre Bash antes de copiarlos.
 
 ```bash
-python3.12 --version
+"$LAB_PYTHON" --version
 node --version
 npm --version
 docker info
@@ -82,13 +88,13 @@ docker info
 Si alguno falla, prepara esa dependencia. Para que Docker funcione en local, abre Docker Desktop o arranca tu entorno de contenedores antes de ejecutar CDK. Después:
 
 ```bash
-python3.12 -m venv .venv
+"$LAB_PYTHON" -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 npx --yes --package aws-cdk@2.1149.0 cdk --version
 ```
 
-> **✅ Resultado:** la CLI muestra la versión **2.1149.0**. El entorno de referencia usa Python 3.12, `aws-cdk-lib==2.279.0` y `cdklabs.generative-ai-cdk-constructs==0.1.323`.
+> **✅ Resultado:** la CLI muestra la versión **2.1149.0**. En local se usa Python 3.12. En CloudShell usa el `python3` preinstalado (3.13 en el entorno probado). Las dependencias fijadas son `aws-cdk-lib==2.279.0` y `cdklabs.generative-ai-cdk-constructs==0.1.323`.
 
 ### Paso 4. Comprueba el bootstrap de CDK
 
