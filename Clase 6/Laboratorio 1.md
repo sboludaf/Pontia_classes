@@ -44,16 +44,17 @@ export LAB_PYTHON=python3
 
 Si la cuenta no coincide con la asignada, detente. Después, elige **una** de estas dos formas de descargar el código.
 
-**Desde S3, si el docente te ha dado una ruta.** Sustituye el valor de `LAB_S3_URI` por la ruta completa `s3://…` que te hayan pasado:
+**Desde S3 (cuenta de clase IA0526).** Si estás en IA0526 y tu rol puede leer el bucket privado, copia el bloque tal cual. La ruta se calcula con el ID de tu sesión de AWS:
 
 ```bash
-LAB_S3_URI='s3://TU-BUCKET/RUTA-DEL-ZIP'
-aws s3 cp "$LAB_S3_URI" "$LAB_WORKDIR/laboratorio.zip" --region eu-west-1 --only-show-errors &&
+LAB_ACCOUNT="$(aws sts get-caller-identity --query Account --output text)" &&
+  LAB_S3_URI="s3://pontia-ia0526-labs-${LAB_ACCOUNT}-euw1/clase-06/pontia-clase6-lab1-30bbc04.zip" &&
+  aws s3 cp "$LAB_S3_URI" "$LAB_WORKDIR/laboratorio.zip" --region eu-west-1 --only-show-errors &&
   unzip -q "$LAB_WORKDIR/laboratorio.zip" -d "$LAB_WORKDIR" &&
   cd "$LAB_WORKDIR/clase6_lab1"
 ```
 
-El ZIP lleva el código y el PDF de ejemplo. No lleva credenciales, dependencias instaladas ni `cdk.out`. Si S3 devuelve `AccessDenied`, descárgalo desde GitHub con el bloque siguiente. No cambies los permisos del bucket.
+El ZIP lleva el código y el PDF de ejemplo. No lleva credenciales, dependencias instaladas ni `cdk.out`. Si estás en otra cuenta, usa GitHub directamente. Si S3 devuelve `AccessDenied`, usa también la alternativa de GitHub. No cambies los permisos del bucket.
 
 **Desde GitHub, si no tienes acceso al ZIP:**
 
